@@ -127,3 +127,35 @@ Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
   `192.168.180.142`. Wniosek: labowe VM trzymamy na NAT, nie na Bridged.
 - **SSH:** usługa nie była zainstalowana; `sudo apt install -y openssh-server` +
   `systemctl enable --now ssh`. Logowanie kluczem ed25519 z Windowsa.
+
+---
+
+## Procedury
+
+### Czyszczenie agenta Wazuh na Windows (bez śladu)
+
+Pełne usunięcie agenta, tak by nowa rejestracja nie kolidowała ze starą.
+Uruchamiać w maszynie Windows, PowerShell **jako Administrator**.
+
+1. Co jest zainstalowane:
+   ```powershell
+   Get-Package -Name "*Wazuh*"
+   ```
+2. Deinstalacja po nazwie (pewniejsza niż `msiexec /x plik.msi` — nie wymaga
+   znajomości pliku ani wersji):
+   ```powershell
+   Get-Package -Name "*Wazuh*" | Uninstall-Package -Force
+   ```
+3. Usunięcie resztek — folder zostaje po deinstalacji i trzyma `client.keys`
+   (stary klucz rejestracji), który robi „ślad" przy ponownym enrollment:
+   ```powershell
+   Remove-Item "C:\Program Files (x86)\ossec-agent" -Recurse -Force
+   ```
+4. Weryfikacja (usługa nic nie zwraca, `Test-Path` daje `False`):
+   ```powershell
+   Get-Service -Name "Wazuh*" -ErrorAction SilentlyContinue; Test-Path "C:\Program Files (x86)\ossec-agent"
+   ```
+
+**Pułapka:** `msiexec /x wazuh-agent-4.14.11-1.msi /qn` nie odinstalowało agenta.
+Przy `/qn` msiexec nie zgłasza błędu, a bez właściwego pliku MSI w bieżącym
+katalogu po prostu nic nie robi. Zadziałała deinstalacja przez `Get-Package`.
