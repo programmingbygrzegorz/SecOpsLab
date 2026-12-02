@@ -25,13 +25,25 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 |---|---|---|---|---|
 | 01 | usługi | `systemctl is-active wazuh-manager wazuh-indexer wazuh-dashboard filebeat` | 4× active | ✔ 4× active |
 | 02 | Filebeat → indexer | `filebeat test output` | talk to server... OK | ✔ talk to server... OK (7.10.2) |
-| 03 | stan indexera | `_cluster/health` | green | ✔ green, 1 węzeł, 45 shardów |
-| 04 | indeks alertów | `_cat/indices/wazuh-alerts-*` | dzisiejsza data | ✔ wazuh-alerts-4.x-2026.12.02 (green, 351 dok.) |
-| 05 | API | token, GET / | api_version | pominięte — brak hasła API (utracone) |
-| 06 | certyfikat | `openssl x509 -enddate` | data ważności | ✔ notAfter Nov 23 2036 (~10 lat) |
-| 07 | rejestracja z hasłem | `grep 'Accepting connections'` | Using password specified | ✔ Using password specified on file: etc/authd.pass |
-| 08 | porty | `ss -tlnp` | 9200 tylko na 127.0.0.1 | 9200 ✔ 127.0.0.1; 1514/1515/443 ✔; **55000 (API) na 0.0.0.0 — wystawiony, do zamknięcia w zaporze (krok F)** |
-| 09 | czas | `timedatectl` | synchronized: yes | ✔ synchronized: yes |
+| 03 | stan indexera | `_cluster/health` | green | ✔ green, 1 węzeł, 23 shardy, 100% aktywnych |
+| 04 | indeks alertów | `_cat/indices/wazuh-alerts-*` | dzisiejsza data | ✔ wazuh-alerts-4.x-2026.12.02 (green, 236 dok., 3 shardy) |
+| 05 | API | token, GET / | api_version | ✔ token JWT zwrócony — API działa (po rotacji mamy hasło `wazuh-wui`) |
+| 06 | certyfikat | `openssl x509 -enddate` | data ważności | ✔ notAfter Nov 29 2036 (~10 lat) |
+| 07 | rejestracja z hasłem | `grep 'Accepting connections'` | Using password specified | — (do zrobienia w kroku R) |
+| 08 | porty | `ss -tlnp` | 9200 tylko na 127.0.0.1 | 9200 ✔ 127.0.0.1; 1514/1515/443 na 0.0.0.0 (OK); **55000 (API) na 0.0.0.0 — pilnowany zaporą ufw, do potwierdzenia w kroku F** |
+| 09 | czas | `timedatectl` | synchronized: yes | ✔ synchronized: yes; NTP active |
+
+### Zrzuty weryfikacji (po reinstalacji; hasła zakryte/wycięte)
+
+![Stan klastra — green](./screeny/sesja1/weryfikacja-health-green.png)
+
+![Indeks alertów z dzisiejszą datą](./screeny/sesja1/weryfikacja-indeks-alertow.png)
+
+![Certyfikat ważny do 2036](./screeny/sesja1/weryfikacja-cert-2036.png)
+
+![Porty nasłuchujące](./screeny/sesja1/weryfikacja-porty.png)
+
+![Czas zsynchronizowany](./screeny/sesja1/weryfikacja-czas.png)
 
 ## 3.3 Agenty i zdarzenia testowe
 
