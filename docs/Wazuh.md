@@ -13,8 +13,9 @@ Rolę Wazuha w całości projektu opisuje [README](../README.md).
 | Parametr | Wartość |
 |---|---|
 | Wersja managera | `TODO` (`wazuh-control info`) |
-| Adres serwera `<WAZUH_IP>` | `TODO` |
-| Sieć | `TODO` (np. 192.168.100.0/24) |
+| Host serwera | `grzegorz@wazuh-srv` |
+| Adres serwera `<WAZUH_IP>` | `192.168.180.142` (ens33, NAT/VMnet8) |
+| Sieć | `192.168.180.0/24` (NAT) |
 | Ścieżka instalacji | all-in-one (`wazuh-install.sh -a`) |
 | Dashboard | `https://<WAZUH_IP>` |
 
@@ -38,8 +39,9 @@ awarie enrollment.
 
 ### Postęp
 
-- [ ] R — hasło rejestracji (`authd.pass`) i grupy `linux`, `windows`
-- [ ] F — zapora: porty 443, 1514, 1515
+- [x] R — hasło rejestracji (`authd.pass`) i grupy `linux`, `windows`
+- [x] Weryfikacja serwera (formularz 3.2)
+- [x] F — zapora: porty 22, 443, 1514, 1515 (55000/9200 zamknięte)
 - [ ] L — agent Linux `lab-linux` na k3s workerze
 - [ ] W — agent Windows `lab-win` na Windows 11
 - [ ] K — oba agenty Active
@@ -53,15 +55,33 @@ awarie enrollment.
 
 #### Krok R — hasło rejestracji i grupy
 
-```text
-TODO — polecenia i wynik
-```
+Wygenerowano hasło rejestracji (`openssl rand -hex 16` → `authd.pass`), włączono
+`use_password=yes`, zrestartowano managera i utworzono grupy.
+
+Wynik:
+- log: `Accepting connections on port 1515. Using password specified on file: etc/authd.pass` ✔
+- grupy: `default (1)`, `linux (0)`, `windows (0)` ✔
+
+Hasło rejestracji zapisane w menedżerze haseł (nie w repo).
+
+![Krok R — hasło rejestracji i grupy](./screeny/sesja1/r-haslo-i-grupy.png)
+
+#### Weryfikacja serwera (formularz 3.2)
+
+Usługi 4× active, Filebeat `talk to server... OK`, indexer `green`, indeks alertów
+z dzisiejszą datą, certyfikat ważny do 2036, czas zsynchronizowany. Token API (05)
+pominięty (brak hasła API). Znalezisko: API 55000 wystawione na `0.0.0.0` → zamknięte
+w kroku F.
+
+![Weryfikacja 01-03](./screeny/sesja1/weryfikacja-01-03.png)
+![Weryfikacja 06-08-09](./screeny/sesja1/weryfikacja-06-08-09.png)
 
 #### Krok F — zapora
 
-```text
-TODO
-```
+Włączono `ufw` z regułami dla 22, 443 i 1514:1515. Porty 55000 (API) i 9200 (indexer)
+nie są otwarte → niedostępne z sieci, działają tylko lokalnie.
+
+![Krok F — zapora](./screeny/sesja1/krok-f-zapora.png)
 
 #### Krok L — agent Linux
 
@@ -91,30 +111,7 @@ TODO
 
 ## Formularze
 
-### Agenty i zdarzenia testowe
-
-| Agent | ID | Grupa | Wersja | Stan | Reguła testu | Poziom |
-|---|---|---|---|---|---|---|
-| lab-linux | | linux | | | 5710 | 5 |
-| lab-win | | windows | | | 60602 | 9 |
-
-### Diagnoza awarii enrollment
-
-| Nr | Komunikat na agencie | Komunikat na serwerze | Przyczyna | Naprawa |
-|---|---|---|---|---|
-| E1 (zły adres) | | | | |
-| E2 (złe hasło) | | | | |
-| E3 (zła grupa) | | | | |
-
-### Checklista bezpiecznego uruchomienia
-
-- [ ] wersja managera zgodna, agenty nie nowsze
-- [ ] hasła zmienione, archiwum instalacyjne usunięte z hosta
-- [ ] kopia klucza root CA poza serwerem
-- [ ] rejestracja agentów tylko z hasłem (`authd.pass`)
-- [ ] zapora: 1514, 1515, 443 otwarte; 9200 i 55000 zamknięte z sieci
-- [ ] NTP zsynchronizowane na serwerze i agentach
-- [ ] repozytorium Wazuh wyłączone, agent Linux `hold`
+Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
 
 ---
 
@@ -122,4 +119,11 @@ TODO
 
 > Zapisujemy tu rzeczy, które nas zaskoczyły — to najcenniejsza część dziennika.
 
-- …
+- **Sieć (02.12.2026):** serwer był `Bridged` i trzymał adres z domowej sieci
+  192.168.100.0/24. Gdy host przeszedł na inną sieć (brama 172.16.128.1), stał się
+  nieosiągalny — ani ping, ani SSH. W VMware istniały tylko VMnet1 (host-only) i
+  VMnet8 (NAT); sieci 192.168.100.0 nie było. Naprawa: karta serwera → **NAT**,
+  **pełny power off/on** (sam `reboot` nie przepina karty), nowy adres
+  `192.168.180.142`. Wniosek: labowe VM trzymamy na NAT, nie na Bridged.
+- **SSH:** usługa nie była zainstalowana; `sudo apt install -y openssh-server` +
+  `systemctl enable --now ssh`. Logowanie kluczem ed25519 z Windowsa.

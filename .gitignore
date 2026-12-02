@@ -1,0 +1,8 @@
+# Sekrety i kopie zapasowe — NIGDY nie commitować
+backup/
+*.tar
+*wazuh-install-files*
+*wazuh-passwords*
+authd.pass
+*.key
+*.pem
