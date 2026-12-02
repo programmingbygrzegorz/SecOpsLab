@@ -192,25 +192,34 @@ Można ją jednak przećwiczyć. Narzędzie:
 
 ```bash
 sudo bash /usr/share/wazuh-indexer/plugins/opensearch-security/tools/wazuh-passwords-tool.sh \
-  -a -au wazuh-wui -ap '<HASŁO_wazuh-wui>'
+  -a -A -au wazuh-wui -ap '<HASŁO_wazuh-wui>'
 ```
 
-> **Pułapka (to był błąd w pierwszym podejściu):** `-au` oczekuje **użytkownika
-> API** (`wazuh-wui`), a nie użytkownika indexera. Podanie `-au admin` kończy się
-> błędem `Invalid admin user credentials`, bo `admin` nie ma dostępu do API.
+> **Dwie pułapki (obie wyłożyły pierwsze podejścia):**
+> 1. Potrzebna jest **`-A`** obok `-a`. Mimo że `-a` ma zmieniać też hasła API,
+>    flagi `-au`/`-ap` w help-u są opisane jako „Requires `-A`" — bez `-A`
+>    narzędzie wypisuje tylko help i nic nie zmienia.
+> 2. `-au` to **użytkownik API** (`wazuh-wui`), nie indexera. `-au admin` kończy
+>    się błędem `Invalid admin user credentials`, bo `admin` nie ma dostępu do API.
 
 Po udanej rotacji:
-1. Narzędzie wypisze **nowe hasła** — zapisz je w menedżerze haseł (sekrety, nie
-   do repo). Dobrą praktyką jest też odświeżyć backup (`-gf` do pliku + kopia
-   poza serwer).
-2. Zrestartuj usługi korzystające z haseł i zweryfikuj:
+1. Narzędzie wypisze **nowe hasła** na ekran — zapisz je w menedżerze haseł
+   (sekrety, nie do repo). Najważniejsze: `admin` (dashboard/indexer) i
+   `wazuh-wui` (API). Certyfikaty i klucz CA **nie** zmieniają się przy rotacji,
+   więc dotychczasowy backup archiwum pozostaje ważny (ma tylko nieaktualną listę
+   haseł).
+2. Narzędzie samo aktualizuje `filebeat.yml` (keystore) i hasło `wazuh-wui` w
+   dashboardzie oraz robi backup internal users w
+   `/etc/wazuh-indexer/internalusers-backup`. Zrestartuj usługi:
    ```bash
-   sudo systemctl restart filebeat wazuh-dashboard
+   sudo systemctl restart wazuh-manager filebeat wazuh-dashboard
    ```
-3. Sprawdź logowanie do dashboardu nowym hasłem `admin` i stan klastra:
+3. Zweryfikuj — stan klastra nowym hasłem `admin` (ma być `green`) i Filebeat:
    ```bash
    curl -s -k -u admin:'<NOWE_HASŁO_admin>' https://localhost:9200/_cluster/health?pretty
+   sudo filebeat test output
    ```
+   Na koniec sprawdź logowanie do dashboardu (`https://<WAZUH_IP>`) nowym hasłem.
 
 ---
 

@@ -132,6 +132,11 @@ Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
   kopia `wazuh-install-files.tar` (z `root-ca.key`) w `backup\` na hoście
   **przed** `shred` na serwerze. Następnie: wyłączone repo, usunięty log
   instalacji i skrypt. Pełny runbook: [Wazuh-Instrukcja.md](./Wazuh-Instrukcja.md).
+- **Rotacja haseł (02.12.2026):** pełna rotacja `wazuh-passwords-tool.sh -a -A -au
+  wazuh-wui -ap …` — tym razem przeszła (kluczowe: flaga `-A` obok `-a` i
+  użytkownik API `wazuh-wui`, nie `admin`). Zweryfikowane: `_cluster/health`
+  `green` nowym hasłem admina, `filebeat test output` OK. Przedtem trzeba było
+  dołożyć RAM — na 3,9 GB maszyna swapowała i łapała soft lockupy.
 
 ---
 
