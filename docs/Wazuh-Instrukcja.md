@@ -274,7 +274,26 @@ haseł** — będzie potrzebne przy instalacji agentów.
 
 ## Krok F — zapora
 
-*(wypełniane w trakcie)*
+Ogranicza dostęp z sieci do niezbędnych portów. ufw jest niezależny od Wazuha i
+przeżywa restarty oraz reinstalację.
+
+1. Reguły i włączenie zapory (jeśli jeszcze nieaktywna):
+   ```bash
+   sudo ufw allow 22/tcp            # SSH
+   sudo ufw allow 443/tcp           # dashboard
+   sudo ufw allow 1514:1515/tcp     # agenci (1514) + enrollment (1515)
+   sudo ufw enable
+   ```
+2. Zweryfikuj:
+   ```bash
+   sudo ufw status verbose
+   ```
+   Oczekiwane: `Status: active`, `Default: deny (incoming)`, reguły `ALLOW` dla
+   22/443/1514:1515. Portów **55000** (API) i **9200** (indexer) NIE otwieramy —
+   polityka deny-incoming blokuje je z sieci, a lokalnie działają. Dzięki temu
+   API nasłuchujące na `0.0.0.0` jest niedostępne z sieci.
+
+![Krok F — ufw status](./screeny/sesja1/krok-f-zapora.png)
 
 ---
 
