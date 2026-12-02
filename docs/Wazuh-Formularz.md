@@ -53,7 +53,7 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 | Nr | Kontrola | Status |
 |---|---|---|
 | 01 | wersja managera zgodna, agenty nie nowsze | ✔ manager v4.14.11 (agenty przypięte) |
-| 02 | archiwum instalacyjne usunięte z hosta; hasła unikalne (ścieżka A) | ✔ |
+| 02 | archiwum instalacyjne usunięte z hosta; hasła unikalne (ścieżka A) | ✔ (dodatkowo wykonana pełna rotacja `wazuh-passwords-tool.sh -a -A`) |
 | 03 | kopia klucza root CA poza serwerem | ✔ `wazuh-install-files.tar` w `backup\` (host, poza serwerem), zawiera `root-ca.key` |
 | 04 | certyfikaty ważne, SAN zgodny z adresem | — |
 | 05 | rejestracja agentów tylko z hasłem (`authd.pass`) | ✔ (krok R) |
