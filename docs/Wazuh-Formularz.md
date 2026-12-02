@@ -1,0 +1,71 @@
+# Wazuh — formularz ćwiczenia (Sesja 1)
+
+Formularze z ćwiczenia Securitum, wypełniane na bieżąco. Dziennik przebiegu:
+[docs/Wazuh.md](./Wazuh.md).
+
+Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
+
+---
+
+## 3.1 Instalacja serwera
+
+| # | Pole | Wartość |
+|---|---|---|
+| 1 | Ścieżka i system | A (all-in-one, `wazuh-install.sh -a`), Ubuntu `TODO wersja` |
+| 2 | Zasoby (vCPU, RAM, dysk; karta) | `TODO` vCPU / `TODO` RAM / `TODO` dysk; karta **NAT (VMnet8)** |
+| 3 | Adres serwera | `192.168.180.142` — **dynamiczny (DHCP)**, może się zmienić po restarcie |
+| 4 | Wersja (`wazuh-control info`) | `v4.14.11` (REVISION rc2, TYPE server) |
+| 5 | Czas instalacji | — (serwer był już postawiony) |
+| 6 | Hasła (gdzie zapisane) | menedżer haseł |
+| 7 | Problemy | Maszyna była **Bridged** w starej sieci 192.168.100.0/24; po zmianie sieci hosta stała się nieosiągalna. Naprawa: karta → **NAT**, pełny power off/on, nowy adres 192.168.180.142 |
+
+## 3.2 Weryfikacja serwera
+
+| Nr | Kontrola | Polecenie | Oczekiwane | U mnie |
+|---|---|---|---|---|
+| 01 | usługi | `systemctl is-active wazuh-manager wazuh-indexer wazuh-dashboard filebeat` | 4× active | ✔ 4× active |
+| 02 | Filebeat → indexer | `filebeat test output` | talk to server... OK | ✔ talk to server... OK (7.10.2) |
+| 03 | stan indexera | `_cluster/health` | green | ✔ green, 1 węzeł, 45 shardów |
+| 04 | indeks alertów | `_cat/indices/wazuh-alerts-*` | dzisiejsza data | ✔ wazuh-alerts-4.x-2026.12.02 (green, 351 dok.) |
+| 05 | API | token, GET / | api_version | pominięte — brak hasła API (utracone) |
+| 06 | certyfikat | `openssl x509 -enddate` | data ważności | ✔ notAfter Nov 23 2036 (~10 lat) |
+| 07 | rejestracja z hasłem | `grep 'Accepting connections'` | Using password specified | ✔ Using password specified on file: etc/authd.pass |
+| 08 | porty | `ss -tlnp` | 9200 tylko na 127.0.0.1 | 9200 ✔ 127.0.0.1; 1514/1515/443 ✔; **55000 (API) na 0.0.0.0 — wystawiony, do zamknięcia w zaporze (krok F)** |
+| 09 | czas | `timedatectl` | synchronized: yes | ✔ synchronized: yes |
+
+## 3.3 Agenty i zdarzenia testowe
+
+| Agent | ID | Grupa | Wersja | Stan | Reguła testu | Poziom | W dashboardzie |
+|---|---|---|---|---|---|---|---|
+| lab-linux (k3s worker) | — | linux | — | — | 5710 | 5 | — |
+| lab-win (Windows 11) | — | windows | — | — | 60602 | 9 | — |
+
+## 3.4 Diagnoza awarii enrollment
+
+| Nr | Komunikat na agencie | Komunikat na serwerze | Przyczyna | Naprawa |
+|---|---|---|---|---|
+| E1 (zły adres) | — | — | — | — |
+| E2 (złe hasło) | — | — | — | — |
+| E3 (zła grupa) | — | — | — | — |
+
+## 3.5 Checklista bezpiecznego uruchomienia
+
+| Nr | Kontrola | Status |
+|---|---|---|
+| 01 | wersja managera zgodna, agenty nie nowsze | ✔ manager v4.14.11 (agenty przypięte) |
+| 02 | archiwum instalacyjne usunięte z hosta; hasła unikalne (ścieżka A) | ✔ |
+| 03 | kopia klucza root CA poza serwerem | — |
+| 04 | certyfikaty ważne, SAN zgodny z adresem | — |
+| 05 | rejestracja agentów tylko z hasłem (`authd.pass`) | ✔ (krok R) |
+| 06 | zapora: 1514, 1515, 443; 9200 i 55000 zamknięte z sieci | ✔ ufw active: 22/443/1514:1515 ALLOW; 55000 i 9200 zablokowane z sieci (krok F) |
+| 07 | imienne konta zamiast wspólnego admina | — |
+| 08 | NTP na serwerze i agentach | — |
+| 09 | repozytorium wyłączone, agent Linux `hold` | repo wyłączone ✔; agent `hold` — TODO |
+
+## 3.6 Notatki do kolejnych sesji
+
+| # | Pole | Wartość |
+|---|---|---|
+| 1 | Adresy i nazwy | serwer `wazuh-srv` / `192.168.180.142`; agenty: `lab-linux` (k3s worker), `lab-win` (Windows 11); grupy: `linux`, `windows` |
+| 2 | Gdzie są sekrety | `TODO` (menedżer haseł; kopia archiwum z CA) |
+| 3 | Co było trudne | Sieć: maszyny były w różnych/mostkowanych sieciach i się nie widziały. Rozwiązanie — wszystkie labowe VM na NAT (VMnet8) |
