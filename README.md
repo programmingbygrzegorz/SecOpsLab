@@ -60,6 +60,7 @@ ani NAT.
 
 ## Dokumentacja robocza
 
+- [docs/Wazuh-Podstawy.md](./docs/Wazuh-Podstawy.md) — **Wazuh od zera**: architektura, komponenty, modele wdrożenia i pojęcia (EPS, eventy, shardy) z diagramami.
 - [docs/Wazuh.md](./docs/Wazuh.md) — dziennik wdrożenia i ćwiczeń z Wazuh (Blue Team).
 - [docs/Wazuh-Formularz.md](./docs/Wazuh-Formularz.md) — formularze ćwiczenia Sesji 1 (3.1–3.6).
 
