@@ -169,6 +169,51 @@ Log instalacji może zawierać wrażliwe dane → `shred`. Sam skrypt instalacyj
 
 ---
 
+## Rotacja haseł (opcjonalnie)
+
+Ścieżka A generuje już unikalne, losowe hasła, więc rotacja nie jest konieczna.
+Można ją jednak przećwiczyć. Narzędzie:
+`/usr/share/wazuh-indexer/plugins/opensearch-security/tools/wazuh-passwords-tool.sh`
+
+### Najważniejsze opcje (`-h`)
+
+| Flaga | Znaczenie |
+|---|---|
+| `-a, --change-all` | zmienia **wszystkie** hasła (indexer + API) na losowe i wypisuje je na ekran |
+| `-A, --api` | zmienia hasło pojedynczego użytkownika API (z `-u`, `-p`, `-au`, `-ap`) |
+| `-au, --admin-user` | **użytkownik API** do uwierzytelnienia (nie użytkownik indexera!) |
+| `-ap, --admin-password` | hasło tego użytkownika API |
+| `-u / -p` | pojedynczy użytkownik / nowe hasło |
+| `-c / -k` | ścieżka do certyfikatu admina i jego klucza (gdy nie wykryje automatycznie) |
+| `-gf, --generate-file` | wygeneruj plik z losowymi hasłami |
+| `-f, --file` | ustaw hasła z podanego pliku |
+
+### Pełna rotacja
+
+```bash
+sudo bash /usr/share/wazuh-indexer/plugins/opensearch-security/tools/wazuh-passwords-tool.sh \
+  -a -au wazuh-wui -ap '<HASŁO_wazuh-wui>'
+```
+
+> **Pułapka (to był błąd w pierwszym podejściu):** `-au` oczekuje **użytkownika
+> API** (`wazuh-wui`), a nie użytkownika indexera. Podanie `-au admin` kończy się
+> błędem `Invalid admin user credentials`, bo `admin` nie ma dostępu do API.
+
+Po udanej rotacji:
+1. Narzędzie wypisze **nowe hasła** — zapisz je w menedżerze haseł (sekrety, nie
+   do repo). Dobrą praktyką jest też odświeżyć backup (`-gf` do pliku + kopia
+   poza serwer).
+2. Zrestartuj usługi korzystające z haseł i zweryfikuj:
+   ```bash
+   sudo systemctl restart filebeat wazuh-dashboard
+   ```
+3. Sprawdź logowanie do dashboardu nowym hasłem `admin` i stan klastra:
+   ```bash
+   curl -s -k -u admin:'<NOWE_HASŁO_admin>' https://localhost:9200/_cluster/health?pretty
+   ```
+
+---
+
 ## Krok 4 — weryfikacja serwera (formularz 3.2)
 
 *(wypełniane w trakcie)*
