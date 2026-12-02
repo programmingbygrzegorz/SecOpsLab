@@ -50,7 +50,7 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 | Agent | ID | Grupa | Wersja | Stan | Reguła testu | Poziom | W dashboardzie |
 |---|---|---|---|---|---|---|---|
 | lab-linux (k3s-master) | 001 | linux | 4.14.11 | Active | 5710 | 5 | — |
-| lab-win (Windows 11) | — | windows | — | — | 60602 | 9 | — |
+| lab-win (Windows 11) | 002 | windows | 4.14.11 | Active | 60602 | 9 | — |
 
 ## 3.4 Diagnoza awarii enrollment
 
@@ -72,7 +72,7 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 | 06 | zapora: 1514, 1515, 443; 9200 i 55000 zamknięte z sieci | ✔ ufw active: 22/443/1514:1515 ALLOW; 55000 i 9200 zablokowane z sieci (krok F) |
 | 07 | imienne konta zamiast wspólnego admina | — |
 | 08 | NTP na serwerze i agentach | — |
-| 09 | repozytorium wyłączone, agent Linux `hold` | repo wyłączone ✔; agent `hold` — TODO |
+| 09 | repozytorium wyłączone, agent Linux `hold` | ✔ repo wyłączone; `lab-linux` przypięty (`apt-mark hold wazuh-agent`) |
 
 ## 3.6 Notatki do kolejnych sesji
 

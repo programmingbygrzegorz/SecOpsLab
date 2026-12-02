@@ -342,7 +342,59 @@ z `authd.pass`.
 
 ## Krok W — agent na Windows (`lab-win`)
 
-*(wypełniane w trakcie)*
+Instalacja agenta na Windows 11. Ta sama logika co na Linuksie (manager, nazwa,
+grupa, hasło rejestracji), ale instalatorem jest plik **MSI** uruchamiany przez
+`msiexec`. Wszystko w **PowerShell jako Administrator**.
+
+> Jeśli na tej maszynie był już kiedyś agent, najpierw wyczyść go bez śladu —
+> patrz [Wazuh.md → Procedury → Czyszczenie agenta Wazuh na Windows](./Wazuh.md).
+> Zostawiony `client.keys` ze starego wpisu psuje nową rejestrację.
+
+1. Sprawdź łączność do managera (porty enrollment i danych):
+   ```powershell
+   Test-NetConnection 192.168.180.142 -Port 1515
+   Test-NetConnection 192.168.180.142 -Port 1514
+   ```
+   Oba mają dać `TcpTestSucceeded : True`.
+2. Pobierz instalator MSI w wersji managera (tu 4.14.11):
+   ```powershell
+   Invoke-WebRequest -Uri https://packages.wazuh.com/4.x/windows/wazuh-agent-4.14.11-1.msi -OutFile "$env:TEMP\wazuh-agent.msi"
+   ```
+   `Invoke-WebRequest` = pobierz plik; `-OutFile` zapisuje go do `%TEMP%`.
+3. Zainstaluj cicho (`/q`) z parametrami rejestracji (podmień hasło z `authd.pass`):
+   ```powershell
+   msiexec.exe /i "$env:TEMP\wazuh-agent.msi" /q WAZUH_MANAGER="192.168.180.142" WAZUH_REGISTRATION_PASSWORD="<HASLO_REJESTRACJI>" WAZUH_AGENT_NAME="lab-win" WAZUH_AGENT_GROUP="windows"
+   ```
+   `/i` = instaluj, `/q` = bez okienek. Parametry `WAZUH_*` wpisują adres managera,
+   hasło rejestracji, nazwę agenta i grupę wprost do konfiguracji — agent zarejestruje
+   się sam przy pierwszym starcie.
+4. Uruchom usługę agenta:
+   ```powershell
+   NET START WazuhSvc
+   ```
+5. Zweryfikuj lokalnie i na serwerze:
+   ```powershell
+   Get-Service WazuhSvc                                   # Running
+   Get-Content "C:\Program Files (x86)\ossec-agent\ossec.log" -Tail 20
+   ```
+   W logu szukasz `Connected to the server ([192.168.180.142]:1514/tcp)` i
+   `Agent is now online`. Potem na **serwerze**:
+   ```bash
+   sudo /var/ossec/bin/agent_control -l                   # lab-win ... Active
+   ```
+
+> **Uwaga — „Never connected".** Zaraz po rejestracji agent może przez kilka
+> sekund pokazywać się jako `Never connected`: enrollment (1515) już przeszedł, ale
+> połączenie danych (1514) jeszcze nie. Odczekaj chwilę i powtórz `agent_control -l`
+> — przeskoczy na `Active`. Jeśli utknie, sprawdź port 1514 (`Test-NetConnection`)
+> i log agenta (`Unable to connect`).
+
+> **Pole `IP: any`.** `agent_control -l` w kolumnie IP pokazuje *ograniczenie
+> adresu z rejestracji*, nie bieżący adres. `any` = agent może łączyć się z
+> dowolnego IP (rejestrowaliśmy bez `WAZUH_AGENT_IP`, wygodne przy DHCP). Żywy
+> adres: `agent_control -i <ID>` albo dashboard.
+
+![Krok W — oba agenty (lab-linux, lab-win) Active](./screeny/sesja1/krok-w-agenty-active.png)
 
 ---
 
