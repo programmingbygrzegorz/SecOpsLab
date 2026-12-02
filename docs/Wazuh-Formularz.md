@@ -49,7 +49,7 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 
 | Agent | ID | Grupa | Wersja | Stan | Reguła testu | Poziom | W dashboardzie |
 |---|---|---|---|---|---|---|---|
-| lab-linux (k3s worker) | — | linux | — | — | 5710 | 5 | — |
+| lab-linux (k3s-master) | 001 | linux | 4.14.11 | Active | 5710 | 5 | — |
 | lab-win (Windows 11) | — | windows | — | — | 60602 | 9 | — |
 
 ## 3.4 Diagnoza awarii enrollment

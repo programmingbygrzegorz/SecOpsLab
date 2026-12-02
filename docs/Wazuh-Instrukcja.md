@@ -299,7 +299,44 @@ przeżywa restarty oraz reinstalację.
 
 ## Krok L — agent na Linuksie (`lab-linux`)
 
-*(wypełniane w trakcie)*
+Instalacja agenta Wazuh na maszynie Linux (u nas węzeł k3s). Wymaga łączności do
+managera na portach 1514 (komunikacja) i 1515 (enrollment) oraz hasła rejestracji
+z `authd.pass`.
+
+1. Sprawdź łączność do managera:
+   ```bash
+   nc -zv 192.168.180.142 1515
+   nc -zv 192.168.180.142 1514
+   ```
+   Oba mają dać `succeeded`.
+2. Pobierz pakiet agenta w wersji managera (tu 4.14.11, `amd64`):
+   ```bash
+   curl -so wazuh-agent.deb https://packages.wazuh.com/4.x/apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.11-1_amd64.deb
+   ```
+   (dla `arm64` zamień `_amd64.deb` → `_arm64.deb`; architekturę sprawdzisz
+   `dpkg --print-architecture`). Zweryfikuj rozmiar (`ls -lh wazuh-agent.deb` ≈ 14 MB
+   — kilka KB oznaczałoby stronę błędu).
+3. Zainstaluj z parametrami rejestracji (podmień hasło z `authd.pass`):
+   ```bash
+   sudo WAZUH_MANAGER='192.168.180.142' WAZUH_AGENT_NAME='lab-linux' WAZUH_AGENT_GROUP='linux' WAZUH_REGISTRATION_PASSWORD='<HASLO_REJESTRACJI>' dpkg -i ./wazuh-agent.deb
+   ```
+4. Uruchom usługę i zablokuj aktualizację (przypięta wersja):
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now wazuh-agent
+   sudo apt-mark hold wazuh-agent
+   ```
+5. Zweryfikuj lokalnie i na serwerze:
+   ```bash
+   sudo systemctl status wazuh-agent --no-pager     # active (running)
+   # na SERWERZE:
+   sudo /var/ossec/bin/agent_control -l             # lab-linux ... Active
+   ```
+
+> Hasło rejestracji w poleceniu `dpkg` trafia do historii powłoki — wyczyść ją po
+> instalacji: `history -c` i `history -w`.
+
+![Krok L — lab-linux Active na serwerze](./screeny/sesja1/krok-l-agent-linux.png)
 
 ---
 
