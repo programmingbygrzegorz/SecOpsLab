@@ -42,9 +42,9 @@ awarie enrollment.
 - [x] R — hasło rejestracji (`authd.pass`) i grupy `linux`, `windows`
 - [x] Weryfikacja serwera (formularz 3.2)
 - [x] F — zapora: porty 22, 443, 1514, 1515 (55000/9200 zamknięte)
-- [ ] L — agent Linux `lab-linux` na k3s workerze
-- [ ] W — agent Windows `lab-win` na Windows 11
-- [ ] K — oba agenty Active
+- [x] L — agent Linux `lab-linux` na k3s workerze
+- [x] W — agent Windows `lab-win` na Windows 11
+- [x] K — oba agenty Active (`001 lab-linux`, `002 lab-win`)
 - [ ] T — zdarzenia testowe i alerty
 - [ ] E — awarie enrollment E1, E2, E3
 
@@ -91,15 +91,22 @@ TODO
 
 #### Krok W — agent Windows
 
-```text
-TODO
-```
+Agent na Windows 11 zainstalowany przez MSI (`msiexec /i … WAZUH_MANAGER …
+WAZUH_AGENT_NAME=lab-win WAZUH_AGENT_GROUP=windows`), usługa `WazuhSvc` wystartowana
+(`NET START WazuhSvc` → Running). W logu agenta:
+`(4102): Connected to the server ([192.168.180.142]:1514/tcp)` + `Agent is now online` ✔.
+
+Pułapka: tuż po rejestracji agent przez kilka sekund pokazywał się jako
+`Never connected` (enrollment 1515 OK, połączenie danych 1514 jeszcze nie) — po
+chwili przeszedł w `Active`. Pełny opis: [Wazuh-Instrukcja.md → Krok W](./Wazuh-Instrukcja.md).
 
 #### Krok K — weryfikacja agentów
 
-```text
-TODO
-```
+`sudo /var/ossec/bin/agent_control -l` → oba agenty **Active**:
+`001 lab-linux` i `002 lab-win`. Kolumna `IP: any` = ograniczenie adresu z
+rejestracji (bez `WAZUH_AGENT_IP`), nie bieżący adres.
+
+![Krok K — oba agenty Active](./screeny/sesja1/krok-w-agenty-active.png)
 
 #### Krok T — zdarzenia testowe
 
