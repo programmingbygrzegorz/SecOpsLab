@@ -95,9 +95,77 @@ Po instalacji dashboard jest dostępny pod `https://<WAZUH_IP>` (port 443).
 
 ---
 
-## Krok 3 — hasło admina, logowanie, backup archiwum, wyłączenie repo
+## Krok 3 — backup archiwum, hasła, wyłączenie repo
 
-*(wypełniane w trakcie)*
+Po instalacji wszystkie sekrety są w jednym pliku `/root/wazuh-install-files.tar`
+(hasła, certyfikaty, **klucz prywatny root CA**). Hardening: skopiuj go poza
+serwer, zapisz hasła, usuń kopie z serwera i wyłącz repozytorium.
+
+### 3a. Backup archiwum poza serwer (NAJPIERW, zanim cokolwiek skasujesz)
+
+Na serwerze skopiuj archiwum do swojego katalogu i przejmij na własność (inaczej
+`scp` zwróci „Permission denied" — plik należy do root):
+
+```bash
+sudo cp /root/wazuh-install-files.tar /home/grzegorz/
+sudo chown grzegorz:grzegorz /home/grzegorz/wazuh-install-files.tar
+```
+
+Na hoście Windows pobierz plik do siebie:
+
+```powershell
+scp grzegorz@<WAZUH_IP>:/home/grzegorz/wazuh-install-files.tar C:\Projekty\SecOpsLab\backup\
+```
+
+Sprawdź, że dotarł (i co zawiera), zanim przejdziesz dalej:
+
+```powershell
+dir C:\Projekty\SecOpsLab\backup\
+```
+
+> Folder `backup\` jest w `.gitignore` — archiwum nie trafi na GitHub.
+
+### 3b. Zapisz hasła w menedżerze haseł
+
+```bash
+sudo tar -O -xf /root/wazuh-install-files.tar wazuh-install-files/wazuh-passwords.txt
+```
+`tar -O -xf` wypisuje wskazany plik na ekran. Zapisz co najmniej `admin`
+(dashboard/indexer) i `wazuh-wui` (API). **Hasła trzymaj w menedżerze haseł, nie
+w repo.**
+
+### 3c. Usuń kopie z serwera (dopiero gdy backup u Ciebie jest potwierdzony)
+
+```bash
+sudo shred -u /home/grzegorz/wazuh-install-files.tar
+sudo shred -u /root/wazuh-install-files.tar
+```
+`shred -u` nadpisuje plik losowymi danymi i usuwa (bez możliwości odzyskania).
+
+### 3d. Wyłącz repozytorium Wazuh
+
+```bash
+sudo sed -i "s/^deb /#deb /" /etc/apt/sources.list.d/wazuh.list
+sudo apt update
+```
+Zakomentowanie repo zapobiega przypadkowej aktualizacji managera/agentów (wersje
+mają być przypięte). Po `apt update` repo Wazuha nie jest już pobierane.
+
+### 3e. (opcjonalnie) Dosprzątanie
+
+```bash
+sudo shred -u /var/log/wazuh-install.log
+sudo rm /root/wazuh-install.sh
+```
+Log instalacji może zawierać wrażliwe dane → `shred`. Sam skrypt instalacyjny
+**nie jest sekretem** (publiczny instalator), więc jego usunięcie jest opcjonalne.
+
+> **Pułapki:**
+> - `scp` → „Permission denied" lub „No such file or directory": archiwum jest
+>   w `/root` i należy do root. Rozwiązanie: `sudo cp` do `/home/grzegorz` +
+>   `chown` (krok 3a).
+> - **Nigdy** nie rób `shred` archiwum, zanim nie potwierdzisz kopii na hoście —
+>   inaczej bezpowrotnie tracisz hasła i klucz CA.
 
 ---
 
