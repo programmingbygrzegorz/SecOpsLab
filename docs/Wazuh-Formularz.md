@@ -29,7 +29,7 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 | 04 | indeks alertów | `_cat/indices/wazuh-alerts-*` | dzisiejsza data | ✔ wazuh-alerts-4.x-2026.12.02 (green, 236 dok., 3 shardy) |
 | 05 | API | token, GET / | api_version | ✔ token JWT zwrócony — API działa (po rotacji mamy hasło `wazuh-wui`) |
 | 06 | certyfikat | `openssl x509 -enddate` | data ważności | ✔ notAfter Nov 29 2036 (~10 lat) |
-| 07 | rejestracja z hasłem | `grep 'Accepting connections'` | Using password specified | — (do zrobienia w kroku R) |
+| 07 | rejestracja z hasłem | `grep 'Accepting connections'` | Using password specified | ✔ Accepting connections on port 1515. Using password specified on file: etc/authd.pass |
 | 08 | porty | `ss -tlnp` | 9200 tylko na 127.0.0.1 | 9200 ✔ 127.0.0.1; 1514/1515/443 na 0.0.0.0 (OK); **55000 (API) na 0.0.0.0 — pilnowany zaporą ufw, do potwierdzenia w kroku F** |
 | 09 | czas | `timedatectl` | synchronized: yes | ✔ synchronized: yes; NTP active |
 
