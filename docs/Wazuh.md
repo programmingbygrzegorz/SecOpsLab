@@ -127,6 +127,11 @@ Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
   `192.168.180.142`. Wniosek: labowe VM trzymamy na NAT, nie na Bridged.
 - **SSH:** usługa nie była zainstalowana; `sudo apt install -y openssh-server` +
   `systemctl enable --now ssh`. Logowanie kluczem ed25519 z Windowsa.
+- **Reinstalacja od zera (02.12.2026):** serwer postawiony na nowo, by domknąć
+  wszystkie kroki ćwiczenia. Tym razem **backup archiwum zrobiony poprawnie** —
+  kopia `wazuh-install-files.tar` (z `root-ca.key`) w `backup\` na hoście
+  **przed** `shred` na serwerze. Następnie: wyłączone repo, usunięty log
+  instalacji i skrypt. Pełny runbook: [Wazuh-Instrukcja.md](./Wazuh-Instrukcja.md).
 
 ---
 

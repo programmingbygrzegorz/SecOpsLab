@@ -54,7 +54,7 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 |---|---|---|
 | 01 | wersja managera zgodna, agenty nie nowsze | ✔ manager v4.14.11 (agenty przypięte) |
 | 02 | archiwum instalacyjne usunięte z hosta; hasła unikalne (ścieżka A) | ✔ |
-| 03 | kopia klucza root CA poza serwerem | — |
+| 03 | kopia klucza root CA poza serwerem | ✔ `wazuh-install-files.tar` w `backup\` (host, poza serwerem), zawiera `root-ca.key` |
 | 04 | certyfikaty ważne, SAN zgodny z adresem | — |
 | 05 | rejestracja agentów tylko z hasłem (`authd.pass`) | ✔ (krok R) |
 | 06 | zapora: 1514, 1515, 443; 9200 i 55000 zamknięte z sieci | ✔ ufw active: 22/443/1514:1515 ALLOW; 55000 i 9200 zablokowane z sieci (krok F) |
@@ -67,5 +67,5 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 | # | Pole | Wartość |
 |---|---|---|
 | 1 | Adresy i nazwy | serwer `wazuh-srv` / `192.168.180.142`; agenty: `lab-linux` (k3s worker), `lab-win` (Windows 11); grupy: `linux`, `windows` |
-| 2 | Gdzie są sekrety | `TODO` (menedżer haseł; kopia archiwum z CA) |
+| 2 | Gdzie są sekrety | menedżer haseł (`admin`, `wazuh-wui`); kopia archiwum `wazuh-install-files.tar` z `root-ca.key` w `backup\` na hoście |
 | 3 | Co było trudne | Sieć: maszyny były w różnych/mostkowanych sieciach i się nie widziały. Rozwiązanie — wszystkie labowe VM na NAT (VMnet8) |
