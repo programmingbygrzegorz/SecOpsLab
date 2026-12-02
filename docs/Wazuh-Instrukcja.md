@@ -231,7 +231,44 @@ Po udanej rotacji:
 
 ## Krok R — hasło rejestracji agentów i grupy
 
-*(wypełniane w trakcie)*
+Włącza rejestrację agentów **na hasło** (żeby nie podłączył się byle kto) i tworzy
+grupy, do których przypiszemy agentów.
+
+1. Wygeneruj hasło rejestracji (zapis bez wyświetlania — to sekret):
+   ```bash
+   openssl rand -hex 16 | sudo tee /var/ossec/etc/authd.pass > /dev/null
+   ```
+2. Ustaw uprawnienia (czyta tylko root i grupa `wazuh`):
+   ```bash
+   sudo chmod 640 /var/ossec/etc/authd.pass
+   sudo chown root:wazuh /var/ossec/etc/authd.pass
+   ```
+3. Włącz rejestrację na hasło w `ossec.conf` (sekcja `<auth>`):
+   ```bash
+   sudo sed -i 's|<use_password>no</use_password>|<use_password>yes</use_password>|' /var/ossec/etc/ossec.conf
+   ```
+4. Zrestartuj managera:
+   ```bash
+   sudo systemctl restart wazuh-manager
+   ```
+5. Utwórz grupy agentów:
+   ```bash
+   sudo /var/ossec/bin/agent_groups -a -g linux -q
+   sudo /var/ossec/bin/agent_groups -a -g windows -q
+   ```
+6. Zweryfikuj:
+   ```bash
+   sudo grep 'Accepting connections' /var/ossec/logs/ossec.log | tail -1
+   sudo /var/ossec/bin/agent_groups -l
+   ```
+   Oczekiwane: `Accepting connections on port 1515. Using password specified on
+   file: etc/authd.pass` oraz grupy `linux` i `windows`.
+
+Hasło rejestracji podejrzysz przez `sudo cat /var/ossec/etc/authd.pass` (zwykły
+użytkownik dostanie `Permission denied` — to zamierzone). **Zapisz je w menedżerze
+haseł** — będzie potrzebne przy instalacji agentów.
+
+![Krok R — rejestracja i grupy](./screeny/sesja1/r-haslo-i-grupy.png)
 
 ---
 
