@@ -1,2 +1,68 @@
 # SecOpsLab
-AI-Powered Cybersecurity Operations, Threat Detection &amp; Security Automation Lab.
+
+Prywatne, odizolowane laboratorium bezpieczeństwa IT: Red Team, Blue Team,
+Purple Team i lokalna AI. Służy do nauki administracji systemami, analizy
+incydentów, testów bezpieczeństwa i automatyzacji pracy SOC.
+
+Pełna koncepcja: [Cyber Security AI Lab — koncepcja i architektura](./Cyber_Security_AI_Lab_Koncepcja_i_Architektura_VMware.pdf).
+
+## Założenie
+
+VMware Workstation Pro na hoście Windows. Maszyny podatne **nie mają dostępu do
+sieci domowej ani Internetu**. AI wykonuje wyłącznie zatwierdzone scenariusze w
+dozwolonym zakresie adresów laboratoryjnych.
+
+## Model działania
+
+| Zespół | Narzędzia | Rola |
+|---|---|---|
+| Red Team | Kali Linux, Nmap, Metasploit | symuluje napastnika na wskazanym celu |
+| Blue Team | Wazuh, Suricata, Sysmon | zbiera logi, wykrywa aktywność, klasyfikuje alerty |
+| Purple Team + AI | Python, Ollama + LLM, RAG | porównuje działania Red z detekcjami Blue, wskazuje luki |
+
+Przepływ: człowiek wybiera scenariusz i zakres → Red Team testuje → czujniki
+zbierają telemetrię → AI zestawia działania z alertami → raport rekomenduje
+usprawnienia obrony.
+
+## Maszyny
+
+| VM / rola | vCPU | RAM | Dysk |
+|---|---|---|---|
+| Kali Linux — Red Team | 4 | 6 GB | 60 GB |
+| Metasploitable 2 — cel | 1 | 1 GB | 20 GB |
+| Ubuntu Wazuh — SIEM | 4 | 10 GB | 120 GB |
+| Ubuntu Suricata — NIDS | 2 | 4 GB | 40 GB |
+| Windows Server — AD | 2 | 4 GB | 60 GB |
+| Windows 11 — endpoint | 4 | 6 GB | 80 GB |
+| Ubuntu Security AI (opcja) | 6 | 16 GB | 100 GB |
+
+## Sieć — izolacja stref
+
+| VMnet | Podsieć | Przeznaczenie |
+|---|---|---|
+| VMnet2 (host-only, bez adaptera hosta) | 10.77.10.0/24 | Kali + Metasploitable, bez NAT/DHCP |
+| VMnet3 (host-only) | 10.77.20.0/24 | monitoring i SIEM |
+| VMnet4 (host-only) | 10.77.30.0/24 | AD, Windows endpoint, testowa domena |
+| VMnet5 (host-only) | 10.77.40.0/24 | usługi integracyjne i API AI |
+
+Na starcie segmenty bez routingu między sobą. Metasploitable **nigdy** na bridged
+ani NAT.
+
+## Plan wdrożenia
+
+| Etap | Zakres | Kryterium ukończenia |
+|---|---|---|
+| I. Fundament | VMware, VMnet2, Kali, Metasploitable, snapshoty | ping i Nmap w wydzielonej sieci, brak wyjścia do LAN/Internetu |
+| II. Blue Team | Wazuh, agenty, Sysmon, reguły, Suricata | alert z kontrolowanego testu widoczny w SIEM |
+| III. AI asystent | lokalny LLM na GPU, API, analiza logów | AI tworzy spójny raport z materiału z labu |
+| IV. Purple Team | scenariusze MITRE ATT&CK, pomiar detekcji | raport: kroki, alerty, luki, działania naprawcze |
+| V. Ograniczona autonomia | playbooki, allowlista, zgody, audyt, kill switch | agent kończy test bez wyjścia poza zakres |
+
+## Dokumentacja robocza
+
+- [docs/Wazuh.md](./docs/Wazuh.md) — dziennik wdrożenia i ćwiczeń z Wazuh (Blue Team).
+
+## Status
+
+Dokument koncepcyjny i środowisko w budowie. Systemy podatne i automatyczne testy
+przeznaczone **wyłącznie** do autoryzowanego środowiska laboratoryjnego.
