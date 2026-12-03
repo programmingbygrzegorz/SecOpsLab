@@ -49,8 +49,23 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 
 | Agent | ID | Grupa | Wersja | Stan | Reguła testu | Poziom | W dashboardzie |
 |---|---|---|---|---|---|---|---|
-| lab-linux (k3s-master) | 001 | linux | 4.14.11 | Active | 5710 | 5 | — |
-| lab-win (Windows 11) | 002 | windows | 4.14.11 | Active | 60602 | 9 | — |
+| lab-linux (k3s-master) | 001 | linux | 4.14.11 | Active | 5710 | 5 | ✔ Threat Hunting |
+| lab-win (Windows 11) | 002 | windows | 4.14.11 | Active | 60122 | 5 | ✔ Threat Hunting |
+
+> **Zdarzenia testowe (krok T).**
+> - **lab-linux:** `ssh secopslab_zlyuser@localhost` (nieistniejący użytkownik) →
+>   reguła **5710** „sshd: Attempt to login using a non-existent user", poziom 5,
+>   `data.srcip 127.0.0.1`. Widoczne w Threat Hunting → Events (`agent.name: lab-linux`).
+> - **lab-win:** nieudane logowanie (`Start-Process -Credential` dla nieistniejącego
+>   użytkownika) → zdarzenie Windows **4625**, reguła **60122** „Logon Failure -
+>   Unknown user or bad password", poziom 5. Widoczne w Threat Hunting
+>   (`agent.name: lab-win and rule.id: 60122`).
+> - Na serwerze skorelowane próby dały też regułę **2502** (level 10) „User missed
+>   the password more than one time" — Wazuh sam podniósł wagę przy wielu próbach.
+
+![Krok T — lab-linux (reguła 5710) w Threat Hunting](./screeny/sesja1/krok-t-linux-events.png)
+
+![Krok T — lab-win (reguła 60122) w Threat Hunting](./screeny/sesja1/krok-t-windows-events.png)
 
 ## 3.4 Diagnoza awarii enrollment
 

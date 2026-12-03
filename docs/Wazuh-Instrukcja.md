@@ -398,6 +398,73 @@ grupa, hasło rejestracji), ale instalatorem jest plik **MSI** uruchamiany przez
 
 ---
 
-## Krok 9–12 — weryfikacja agentów, zdarzenia testowe, awarie enrollment, checklista
+## Krok T — zdarzenia testowe (czy wykrywanie działa)
+
+Cel: sprawdzić, że zdarzenie z agenta rzeczywiście dojeżdża do managera, staje się
+alertem i jest widoczne w dashboardzie. Najprostszy, bezpieczny test to **nieudane
+logowanie** — nic nie psuje, a generuje czytelny alert.
+
+### T-Linux (na `lab-linux`)
+
+1. Upewnij się, że jesteś **na agencie**, nie na serwerze:
+   ```bash
+   hostname        # ma pokazać np. k3s-master, NIE wazuh-srv
+   ```
+2. Wywołaj nieudane logowanie nieistniejącego użytkownika:
+   ```bash
+   ssh secopslab_zlyuser@localhost
+   ```
+   Wpisz byle hasło (logowanie się nie uda), powtórz 2–3 razy, `Ctrl+C`.
+3. Weryfikacja na **serwerze**:
+   ```bash
+   sudo grep -B4 "secopslab_zlyuser" /var/ossec/logs/alerts/alerts.log | grep -A4 "lab-linux"
+   ```
+   Szukasz `Rule: 5710 (level 5) -> 'sshd: Attempt to login using a non-existent user'`.
+
+### T-Windows (na `lab-win`)
+
+1. W PowerShell **jako Administrator** wywołaj nieudane logowanie (bez blokowania
+   ekranu — `Win+L` w VMware przechwytuje host):
+   ```powershell
+   $u = "secopslab_zlyuser"
+   $p = ConvertTo-SecureString "zleHaslo123!" -AsPlainText -Force
+   $cred = New-Object System.Management.Automation.PSCredential($u, $p)
+   Start-Process cmd.exe -Credential $cred -ErrorAction SilentlyContinue
+   ```
+   Błąd „Nazwa użytkownika lub hasło są niepoprawne" = sukces (powstało Event 4625).
+   Powtórz 2–3 razy.
+2. (Diagnostyka) sprawdź, że Windows zapisał zdarzenie:
+   ```powershell
+   Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 5 | Format-Table TimeCreated, Id -Auto
+   ```
+   Pusto? Włącz audyt nieudanych logowań i powtórz:
+   ```powershell
+   auditpol /set /subcategory:"Logon" /failure:enable
+   ```
+3. Weryfikacja na **serwerze**:
+   ```bash
+   sudo grep "(lab-win)" /var/ossec/logs/alerts/alerts.log | tail
+   ```
+   Szukasz `Rule: 60122 (level 5) -> 'Logon Failure - Unknown user or bad password'`.
+
+### Gdzie to zobaczyć w dashboardzie
+
+Menu ☰ → **Threat Hunting** → zakładka **Events**. Ustaw time picker na **Last 1 hour**.
+W pasku **Search** (DQL) wpisz np. `agent.name: lab-win` albo `rule.id: 5710`.
+W panelu **Available fields** dodaj kolumny `agent.name`, `rule.id`, `rule.description`,
+`rule.level` — wtedy od razu widać, z której maszyny i jaka reguła. Kliknij ▸ przy
+wierszu, by rozwinąć pełny dokument (`data.srcip`, `agent.name`, mapowania MITRE/PCI/NIST).
+
+> **Pułapki.** `alerts.log` rotuje się o północy (archiwum w
+> `/var/ossec/logs/alerts/RRRR/Mies/`). Czas zdarzeń Windows bywa w **UTC** —
+> test z `09:09` lokalnie może w logu figurować jako `08:09`. „Pusty" dashboard to
+> najczęściej za wąski **zakres czasu** albo zbyt restrykcyjne filtry.
+
+![Krok T — lab-linux (5710)](./screeny/sesja1/krok-t-linux-events.png)
+![Krok T — lab-win (60122)](./screeny/sesja1/krok-t-windows-events.png)
+
+---
+
+## Krok E — awarie enrollment, checklista
 
 *(wypełniane w trakcie)*
