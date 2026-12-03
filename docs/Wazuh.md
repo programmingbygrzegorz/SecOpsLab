@@ -184,6 +184,20 @@ Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
   użytkownik API `wazuh-wui`, nie `admin`). Zweryfikowane: `_cluster/health`
   `green` nowym hasłem admina, `filebeat test output` OK. Przedtem trzeba było
   dołożyć RAM — na 3,9 GB maszyna swapowała i łapała soft lockupy.
+- **SAN certów = 127.0.0.1 (03.12.2026):** instalacja all-in-one (`-a`) generuje
+  certy TLS tylko dla `localhost/127.0.0.1`. Wejście na dashboard po IP
+  (`192.168.180.142`) daje ostrzeżenie przeglądarki (SAN nie pasuje). Komunikacji
+  agent↔serwer (1514, `client.keys`) to **nie dotyczy** — dotyczy tylko HTTPS
+  dashboardu/indexera. Naprawa docelowa: regen certów z IP/nazwą w `config.yml`.
+- **NTP na lab-win (03.12.2026):** `w32tm /query /status` → `0x80070426` (usługa
+  W32Time nie działała — na maszynie spoza domeny bywa „trigger-started"). Zegar był
+  poprawny dzięki VMware Tools, ale NTP przez Windows stał. Naprawa:
+  `Start-Service w32time; w32tm /resync` (źródło `time.windows.com`, stratum 5).
+  Trwałość: `Set-Service w32time -StartupType Automatic`.
+
+**Sesja 1 ukończona (03.12.2026):** wszystkie kroki (instalacja → backup → rotacja
+→ weryfikacja → R → F → L → W → K → T → E) i checklista 3.5 domknięte. Formularze
+3.1–3.5 wypełnione.
 
 ---
 
