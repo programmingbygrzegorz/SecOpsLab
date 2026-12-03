@@ -465,6 +465,56 @@ wierszu, by rozwinąć pełny dokument (`data.srcip`, `agent.name`, mapowania MI
 
 ---
 
-## Krok E — awarie enrollment, checklista
+## Krok E — awarie enrollment (jak czytać błędy rejestracji)
 
-*(wypełniane w trakcie)*
+Celowo psujemy rejestrację na trzy sposoby, żeby nauczyć się rozpoznawać błędy.
+Używamy `agent-auth` (ręczny enrollment) z nazwą testową `lab-linux-test` — przy
+błędzie działający agent `lab-linux` zostaje nietknięty, a nieudana próba niczego
+nie rejestruje.
+
+> Narzędzie: `/var/ossec/bin/agent-auth -m <adres> -A <nazwa> -G <grupa> -P <hasło>`.
+
+Dla podglądu reakcji serwera warto w drugiej sesji SSH do **serwera** trzymać:
+```bash
+sudo tail -f /var/ossec/logs/ossec.log      # Ctrl+C by przerwać
+```
+
+### E1 — zły adres managera
+Na **lab-linux**:
+```bash
+sudo /var/ossec/bin/agent-auth -m 192.168.180.199 -A lab-linux-test -P '<HASLO_REJESTRACJI>'
+```
+Wynik agenta: `ERROR: (1208): Unable to connect to enrollment service at
+'[192.168.180.199]:1515'`. Serwer **milczy** (żądanie nie dotarło).
+Przyczyna: zły/nieosiągalny adres, albo port 1515 zablokowany, albo manager nie
+działa. Naprawa: poprawny `-m`, sprawdzić `nc -zv 192.168.180.142 1515`.
+
+### E2 — złe hasło rejestracji
+```bash
+sudo /var/ossec/bin/agent-auth -m 192.168.180.142 -A lab-linux-test -P 'tojestzlehaslo'
+```
+Wynik agenta: `ERROR: Invalid password. Unable to add agent (from manager)`.
+Tym razem adres jest dobry, więc żądanie **dociera** — serwer odrzuca uwierzytelnienie.
+Przyczyna: hasło inne niż w `/var/ossec/etc/authd.pass`. Naprawa: właściwe hasło.
+
+### E3 — nieistniejąca grupa
+Hasło wczytujemy „po cichu" (żeby nie trafiło do historii powłoki):
+```bash
+read -rs PASS; echo
+sudo /var/ossec/bin/agent-auth -m 192.168.180.142 -A lab-linux-test -G grupa-ktorej-nie-ma -P "$PASS"; unset PASS
+```
+Wynik agenta: `ERROR: Invalid group: grupa-ktorej-nie-ma. Unable to add agent
+(from manager)`. Przyczyna: grupa nie istnieje na managerze. Naprawa: utworzyć ją
+(`sudo /var/ossec/bin/agent_groups -a -g <grupa> -q`) albo podać istniejącą.
+
+### Reguła diagnostyczna (najważniejsze z całego ćwiczenia)
+- **Serwer milczy** → problem **w drodze** do niego: adres, sieć, port 1515,
+  zapora, manager nie działa. Na agencie zwykle kod **1208**. = **E1**.
+- **Serwer odpowiada `(from manager)`** → żądanie **dotarło**, ale zostało świadomie
+  odrzucone: złe hasło (**E2**) lub zła grupa (**E3**).
+
+> Bezpieczeństwo: hasło w `-P '…'` trafia do historii powłoki. Po testach:
+> `history -c && history -w`. Dlatego w E3 używamy `read -rs`.
+
+![E1 — zły adres (1208, serwer milczy)](./screeny/sesja1/krok-e1-zly-adres.png)
+![E3 — nieistniejąca grupa](./screeny/sesja1/krok-e3-zla-grupa.png)
