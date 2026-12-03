@@ -92,12 +92,20 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 | 01 | wersja managera zgodna, agenty nie nowsze | ✔ manager v4.14.11 (agenty przypięte) |
 | 02 | archiwum instalacyjne usunięte z hosta; hasła unikalne (ścieżka A) | ✔ (dodatkowo wykonana pełna rotacja `wazuh-passwords-tool.sh -a -A`) |
 | 03 | kopia klucza root CA poza serwerem | ✔ `wazuh-install-files.tar` w `backup\` (host, poza serwerem), zawiera `root-ca.key` |
-| 04 | certyfikaty ważne, SAN zgodny z adresem | — |
+| 04 | certyfikaty ważne, SAN zgodny z adresem | ⚠ certy ważne (do 2036) ✔, ale **SAN = tylko `127.0.0.1`** (brak `192.168.180.142`) → ostrzeżenie w przeglądarce przy wejściu po IP. Agentów nie dotyczy (1514 na `client.keys`, nie tych certach). Naprawa: regen certów z IP/nazwą w SAN |
 | 05 | rejestracja agentów tylko z hasłem (`authd.pass`) | ✔ (krok R) |
 | 06 | zapora: 1514, 1515, 443; 9200 i 55000 zamknięte z sieci | ✔ ufw active: 22/443/1514:1515 ALLOW; 55000 i 9200 zablokowane z sieci (krok F) |
-| 07 | imienne konta zamiast wspólnego admina | — |
-| 08 | NTP na serwerze i agentach | — |
+| 07 | imienne konta zamiast wspólnego admina | ⚠ świadoma decyzja labu: konta domyślne (`admin`, `wazuh`, `wazuh-wui`) — w środowisku jednoosobowym wystarczą. Produkcyjnie: konta imienne + RBAC, ograniczenie wspólnego admina |
+| 08 | NTP na serwerze i agentach | ✔ serwer (3.2/09); lab-linux `synchronized: yes`, NTP active (CET +0100); lab-win W32Time → `time.windows.com`, stratum 5 (po starcie usługi) |
 | 09 | repozytorium wyłączone, agent Linux `hold` | ✔ repo wyłączone; `lab-linux` przypięty (`apt-mark hold wazuh-agent`) |
+
+### Zrzuty 3.5 (weryfikacja)
+
+![SAN certów = 127.0.0.1](./screeny/sesja1/weryfikacja-san-certow.png)
+
+![NTP lab-linux — synchronized: yes](./screeny/sesja1/weryfikacja-ntp-linux.png)
+
+![NTP lab-win — time.windows.com, stratum 5](./screeny/sesja1/weryfikacja-ntp-windows.png)
 
 ## 3.6 Notatki do kolejnych sesji
 
