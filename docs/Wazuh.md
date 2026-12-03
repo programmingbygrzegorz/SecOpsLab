@@ -45,7 +45,7 @@ awarie enrollment.
 - [x] L — agent Linux `lab-linux` na k3s workerze
 - [x] W — agent Windows `lab-win` na Windows 11
 - [x] K — oba agenty Active (`001 lab-linux`, `002 lab-win`)
-- [ ] T — zdarzenia testowe i alerty
+- [x] T — zdarzenia testowe i alerty (5710 na lab-linux, 60122 na lab-win)
 - [ ] E — awarie enrollment E1, E2, E3
 
 ### Przebieg
@@ -110,9 +110,29 @@ rejestracji (bez `WAZUH_AGENT_IP`), nie bieżący adres.
 
 #### Krok T — zdarzenia testowe
 
-```text
-TODO
-```
+Wywołaliśmy kontrolowane nieudane logowania na obu agentach i odnaleźliśmy je
+w Threat Hunting (dashboard) oraz w `alerts.log`.
+
+- **lab-linux (001):** `ssh secopslab_zlyuser@localhost` → reguła **5710** „sshd:
+  Attempt to login using a non-existent user", poziom 5, `Src IP 127.0.0.1`,
+  host `k3s-master`.
+- **lab-win (002):** nieudane logowanie nieistniejącego użytkownika
+  (`Start-Process cmd.exe -Credential …`) → Windows Event **4625**, reguła
+  **60122** „Logon Failure - Unknown user or bad password", poziom 5.
+
+Pułapki i wnioski:
+- **Rotacja `alerts.log`:** plik archiwizuje się o północy do
+  `/var/ossec/logs/alerts/YYYY/Mon/` — stare testy znikają z bieżącego pliku.
+- **Czas UTC vs lokalny:** zdarzenia Windows w `alerts.log` są w UTC; VM była
+  +1h, więc test z `09:09` lokalnie figurował jako `08:09`. Warto o tym pamiętać
+  przy korelacji po czasie.
+- **`Win+L` w VMware** przechwytuje host — do testu logowania na gościu użyliśmy
+  `Start-Process -Credential` (działa w tle, bez blokowania ekranu).
+- **Korelacja:** wiele nieudanych prób na serwerze dało regułę **2502** (level 10)
+  „User missed the password more than one time" — Wazuh sam podniósł wagę.
+
+![Krok T — lab-linux (5710)](./screeny/sesja1/krok-t-linux-events.png)
+![Krok T — lab-win (60122)](./screeny/sesja1/krok-t-windows-events.png)
 
 ---
 
