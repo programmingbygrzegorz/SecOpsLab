@@ -71,9 +71,19 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 
 | Nr | Komunikat na agencie | Komunikat na serwerze | Przyczyna | Naprawa |
 |---|---|---|---|---|
-| E1 (zły adres) | — | — | — | — |
-| E2 (złe hasło) | — | — | — | — |
-| E3 (zła grupa) | — | — | — | — |
+| E1 (zły adres) | `ERROR: (1208): Unable to connect to enrollment service at '[192.168.180.199]:1515'` | **brak wpisu** (żądanie nie dotarło) | zły/nieosiągalny adres managera (albo zapora na 1515 / manager nie działa) | poprawny `-m 192.168.180.142`; sprawdzić drogę `nc -zv 192.168.180.142 1515` |
+| E2 (złe hasło) | `ERROR: Invalid password. Unable to add agent (from manager)` | odrzucenie (authd, `/var/ossec/logs/ossec.log`) — potwierdza to `(from manager)` | błędne hasło rejestracji vs `authd.pass` | użyć właściwego hasła z `/var/ossec/etc/authd.pass` |
+| E3 (zła grupa) | `ERROR: Invalid group: grupa-ktorej-nie-ma. Unable to add agent (from manager)` | odrzucenie (authd) — `(from manager)` | grupa nie istnieje na managerze | utworzyć grupę `sudo /var/ossec/bin/agent_groups -a -g <grupa> -q` albo podać istniejącą (`linux`/`windows`) |
+
+> **Reguła diagnostyczna.** *Serwer milczy* → problem w drodze do niego (adres,
+> sieć, port 1515, zapora, manager down) = **E1**, kod **1208**. *Serwer
+> odpowiada `(from manager)`* → żądanie dotarło, ale zostało świadomie odrzucone
+> = **E2/E3** (hasło / grupa). Testy robione `agent-auth` pod nazwą `lab-linux-test`
+> (żaden nie zarejestrował agenta — wszystkie padły, nic do sprzątania).
+
+![E1 — zły adres (kod 1208, serwer milczy)](./screeny/sesja1/krok-e1-zly-adres.png)
+
+![E3 — nieistniejąca grupa (odrzucone from manager)](./screeny/sesja1/krok-e3-zla-grupa.png)
 
 ## 3.5 Checklista bezpiecznego uruchomienia
 

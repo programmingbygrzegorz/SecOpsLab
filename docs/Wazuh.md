@@ -46,7 +46,7 @@ awarie enrollment.
 - [x] W — agent Windows `lab-win` na Windows 11
 - [x] K — oba agenty Active (`001 lab-linux`, `002 lab-win`)
 - [x] T — zdarzenia testowe i alerty (5710 na lab-linux, 60122 na lab-win)
-- [ ] E — awarie enrollment E1, E2, E3
+- [x] E — awarie enrollment E1 (adres), E2 (hasło), E3 (grupa)
 
 ### Przebieg
 
@@ -133,6 +133,26 @@ Pułapki i wnioski:
 
 ![Krok T — lab-linux (5710)](./screeny/sesja1/krok-t-linux-events.png)
 ![Krok T — lab-win (60122)](./screeny/sesja1/krok-t-windows-events.png)
+
+#### Krok E — awarie enrollment
+
+Trzy celowo zepsute rejestracje przez `agent-auth` na lab-linux (nazwa
+`lab-linux-test`, żeby nie ruszać działającego agenta). Każda dała **inny** błąd —
+pełna tabela w [formularzu 3.4](./Wazuh-Formularz.md).
+
+- **E1 — zły adres** (`-m 192.168.180.199`): `ERROR: (1208): Unable to connect to
+  enrollment service`. Serwer **milczy** — żądanie nie dotarło.
+- **E2 — złe hasło**: `ERROR: Invalid password. Unable to add agent (from manager)`.
+  Serwer **odpowiada** i odrzuca.
+- **E3 — zła grupa** (`-G grupa-ktorej-nie-ma`): `ERROR: Invalid group: … (from
+  manager)`.
+
+Wniosek: **serwer milczy → problem sieci/adresu (E1); `(from manager)` → dotarłeś,
+ale coś odrzucił (E2/E3)**. Hasło przy E3 wczytane przez `read -rs`, żeby nie trafiło
+do historii powłoki.
+
+![E1 — zły adres (1208)](./screeny/sesja1/krok-e1-zly-adres.png)
+![E3 — zła grupa](./screeny/sesja1/krok-e3-zla-grupa.png)
 
 ---
 
