@@ -250,6 +250,74 @@ systeminfo | findstr /i "Domena Domain" REM -> Domain: lab.secops.net.pl
 
 ---
 
+## 8. Integracja z Wazuhem — logowania domenowe + Sysmon
+
+Cel: maszyny w domenie produkują telemetrię do SIEM. `lab-win` jest już agentem Wazuha.
+
+### 8a. Warstwa A — logowania domenowe (płyną bez dodatkowej konfiguracji)
+Agent Wazuha domyślnie czyta kanał **Security**, więc zdarzenia 4624/4625 są zbierane.
+Test — nieudane logowanie konta **domenowego** na `lab-win`:
+
+```cmd
+runas /user:LAB\jan.kowalski cmd
+```
+(celowo złe hasło → Event 4625). W Wazuhu (Threat Hunting → Events, **Last 24h**):
+```
+agent.name: lab-win and rule.id: 60122
+```
+
+> ⚠️ Ustaw zakres czasu na **Last 24 hours** — przy wąskim oknie zdarzenie bywa „niewidoczne"
+> przez przesunięcie UTC vs czas lokalny (to samo co w Sesji 1 z Wazuhem).
+
+![Nieudane logowanie domenowe (reguła 60122) w Wazuhu](./screeny/ad/ad-11-domena-logon-wazuh.png)
+
+### 8b. Warstwa B — Sysmon (bogata telemetria endpointa)
+Na `lab-win`, PowerShell **jako administrator**:
+
+```powershell
+cd $env:TEMP
+Invoke-WebRequest "https://download.sysinternals.com/files/Sysmon.zip" -OutFile "Sysmon.zip"
+Expand-Archive "Sysmon.zip" -DestinationPath "Sysmon" -Force
+Invoke-WebRequest "https://raw.githubusercontent.com/SwiftOnSecurity/sysmon-config/master/sysmonconfig-export.xml" -OutFile "Sysmon\sysmonconfig.xml"
+cd Sysmon
+.\Sysmon64.exe -accepteula -i sysmonconfig.xml
+```
+
+> Konfiguracja **SwiftOnSecurity** = sprawdzony, skomentowany baseline (filtruje szum).
+> Czerwony `NativeCommandError` to kosmetyka (baner Sysmona na stderr) — instalacja OK.
+
+![Sysmon zainstalowany z konfiguracją SwiftOnSecurity](./screeny/ad/ad-12-sysmon-install.png)
+
+Podłącz kanał Sysmona do agenta Wazuha (dopisuje `<localfile>` do `ossec.conf` i restartuje):
+
+```powershell
+$cfg = "C:\Program Files (x86)\ossec-agent\ossec.conf"
+$ins = "  <localfile><location>Microsoft-Windows-Sysmon/Operational</location><log_format>eventchannel</log_format></localfile>"
+(Get-Content $cfg -Raw).Replace("</ossec_config>", "$ins`r`n</ossec_config>") | Set-Content $cfg
+Restart-Service WazuhSvc
+```
+
+Weryfikacja w Wazuhu (**Last 24h**):
+```
+agent.name: lab-win and data.win.system.channel: "Microsoft-Windows-Sysmon/Operational"
+```
+Rozwiń zdarzenie — pola, których zwykłe logi nie mają: `data.win.eventdata.image`,
+`...commandLine`, `...parentImage`, `...hashes`.
+
+![Zdarzenia Sysmona w Wazuhu (alerty level 15)](./screeny/ad/ad-13-sysmon-wazuh.png)
+
+### 8c. Lekcja analityka SOC: alert ≠ incydent
+Zaraz po instalacji Wazuh podniósł dziesiątki alertów **level 15** „Executable file dropped
+in folder commonly used by malware" (reguła **92213**). To Sysmon **Event 11 (FileCreate)** —
+bo rozpakowaliśmy pliki `.exe` Sysmona do `%TEMP%` (folder, którego **naprawdę** używa malware).
+
+To **nasza własna aktywność** = **benign / false positive**. Zadanie analityka: **triage** —
+zbadać alert i odrzucić. Reguła jest poprawna (zachowanie faktycznie jest podejrzane), ale
+**kontekst** (admin instaluje narzędzie) czyni je nieszkodliwym. To esencja pracy w SOC:
+alert to pytanie „sprawdź mnie", nie wyrok.
+
+---
+
 ## Notatki / pojęcia (dla zapamiętania)
 
 - **Server Core vs Desktop Experience** — najczęstsza pomyłka przy instalacji. Dla
@@ -273,9 +341,9 @@ systeminfo | findstr /i "Domena Domain" REM -> Domain: lab.secops.net.pl
 
 ## Co dalej (kolejne sesje)
 
-- **Integracja z Wazuhem** — Sysmon + agent Wazuh na DC01 i na `lab-win`; logowania
-  4624/4625 i zdarzenia AD widoczne w SIEM. (`lab-win` jest już agentem Wazuha, więc po
-  dołączeniu do domeny zdarzenia logowania domenowego polecą do Wazuha niemal „gratis".)
+- **Sysmon + agent Wazuh na DC01** — monitoring samego kontrolera (Kerberos 4768/4769,
+  zmiany w AD, tworzenie kont). `lab-win` już zrobiony.
 - **GPO** — pierwsza zasada grupy podpięta do OU `Lab-Users`.
 - **Reverse lookup zone** w DNS (rekordy PTR) — czystsza diagnostyka (`nslookup` bez „timed out").
+- **Scenariusz Purple Team** — atak z Kali na `lab-win`, detekcja w Sysmon/Wazuh, mapowanie na MITRE ATT&CK.
 - Więcej OU i kont w stylu firmowym (OU per dział/lokalizacja).
