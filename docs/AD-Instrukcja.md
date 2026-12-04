@@ -184,6 +184,72 @@ DNS powinien zwrócić **192.168.180.10** (nasz DC).
 
 ---
 
+## 6b. Pierwsza OU i użytkownik (ADUC)
+
+Server Manager → **Tools → Active Directory Users and Computers (ADUC)**.
+
+1. Prawy klik na domenie `lab.secops.net.pl` → **New → Organizational Unit** → nazwa
+   **`Lab-Users`** (zostaw ✔ „Protect from accidental deletion").
+2. Prawy klik na `Lab-Users` → **New → User** → `Jan` / `Kowalski`, logon `jan.kowalski`
+   → hasło (sekret) → (w labie: odznacz „must change at next logon", zaznacz „password
+   never expires") → Finish.
+
+**Czym jest OU (Organizational Unit)?** To „folder z supermocami" — pojemnik na
+obiekty (użytkowników, grupy, komputery), który — w przeciwieństwie do zwykłego
+kontenera — pozwala na **dwie rzeczy**:
+- **podpięcie GPO** (zasad grupy, działających na wszystko w środku) — to główny powód istnienia OU,
+- **delegację uprawnień** (ktoś zarządza tylko jedną OU, bez bycia adminem całej domeny).
+
+> Uwaga: domyślne `Users` i `Computers` to **kontenery (CN)**, a nie OU — **nie da się
+> do nich podpiąć GPO**. Dlatego dobra praktyka to tworzyć własne OU i tam wkładać konta.
+
+![ADUC — OU Lab-Users w domenie lab.secops.net.pl](./screeny/ad/ad-07-ou-lab-users.png)
+
+---
+
+## 7. Dołączenie Windows 11 do domeny
+
+Na kliencie Windows 11 (`lab-win` / host `Jowisz`), zalogowany lokalnie.
+
+### 7a. Wskaż DNS na kontroler
+`Start → ncpa.cpl` → karta sieciowa → Properties → **IPv4** → „Use the following DNS":
+**Preferred DNS: `192.168.180.10`** (nasz DC). IP może zostać z DHCP.
+
+> **Dlaczego:** komputer znajduje domenę przez **rekordy SRV w DNS**. Jeśli pyta bramy
+> NAT zamiast DC, nie znajdzie `lab.secops.net.pl`.
+
+![Windows 11 — Preferred DNS 192.168.180.10](./screeny/ad/ad-08-win11-dns.png)
+
+### 7b. Sprawdź widoczność domeny
+`cmd` → `nslookup lab.secops.net.pl` → powinno zwrócić **192.168.180.10**.
+
+### 7c. Dołącz do domeny
+`Start → sysdm.cpl` → zakładka **Nazwa komputera** → **Zmień…** → **Member of → Domain**:
+`lab.secops.net.pl` → OK → podaj konto **`LAB\Administrator`** + hasło.
+
+> ⚠️ Do dołączenia używasz **administratora domeny**, nie zwykłego usera — tylko admin
+> ma prawo dopisać komputer do domeny. `jan.kowalski` zaloguje się dopiero **po** restarcie.
+
+![Zmiana członkostwa — Domena lab.secops.net.pl](./screeny/ad/ad-09-win11-join-domena.png)
+
+„Welcome to the lab.secops.net.pl domain" → **restart**.
+
+### 7d. Pierwsze logowanie domenowe + weryfikacja
+Na ekranie logowania → **„Inny użytkownik"** → `LAB\jan.kowalski` + hasło. Po zalogowaniu:
+
+```cmd
+whoami                                  REM -> lab\jan.kowalski
+systeminfo | findstr /i "Domena Domain" REM -> Domain: lab.secops.net.pl
+```
+
+![whoami: lab\jan.kowalski + Domain: lab.secops.net.pl](./screeny/ad/ad-10-whoami-domena.png)
+
+> Prompt zmienia się na `C:\Users\jan.kowalski>` — Windows utworzył profil dla konta
+> **z kontrolera domeny**. To dowód, że AD działa end-to-end: kontroler → użytkownik →
+> komputer kliencki w domenie.
+
+---
+
 ## Notatki / pojęcia (dla zapamiętania)
 
 - **Server Core vs Desktop Experience** — najczęstsza pomyłka przy instalacji. Dla
@@ -198,12 +264,18 @@ DNS powinien zwrócić **192.168.180.10** (nasz DC).
   SYSVOL nie przeniesie reguł** — brak powiązań z AD. Do migracji: `Backup-GPO`/`Import-GPO`
   lub GPMC (Backup/Import), nigdy `copy`/`xcopy`.
 - **SYSVOL replikuje się sam** między DC tej samej domeny (DFS-R) — nie kopiuj ręcznie.
+- **Dołączenie do domeny** = czynność administracyjna: autoryzuje ją **admin** (`LAB\Administrator`),
+  a zwykły user (`jan.kowalski`) loguje się dopiero po restarcie. Klient musi mieć **DNS = DC**.
+- **`nslookup` „DNS request timed out / Server: UnKnown"** przy poprawnym wyniku to kosmetyka —
+  brak **strefy odwrotnej (PTR)**. Nie wpływa na działanie; liczy się zwrócony `Address`.
 
 ---
 
 ## Co dalej (kolejne sesje)
 
-- **OU i użytkownicy** — struktura w stylu firmowym (OU: Users/Computers/Groups).
-- **Dołączenie Windows 11** do domeny (`lab.secops.net.pl`).
-- **Integracja z Wazuhem** — agent Wazuh + Sysmon na DC i endpoincie, logowania 4624/4625
-  i zdarzenia AD widoczne w SIEM.
+- **Integracja z Wazuhem** — Sysmon + agent Wazuh na DC01 i na `lab-win`; logowania
+  4624/4625 i zdarzenia AD widoczne w SIEM. (`lab-win` jest już agentem Wazuha, więc po
+  dołączeniu do domeny zdarzenia logowania domenowego polecą do Wazuha niemal „gratis".)
+- **GPO** — pierwsza zasada grupy podpięta do OU `Lab-Users`.
+- **Reverse lookup zone** w DNS (rekordy PTR) — czystsza diagnostyka (`nslookup` bez „timed out").
+- Więcej OU i kont w stylu firmowym (OU per dział/lokalizacja).
