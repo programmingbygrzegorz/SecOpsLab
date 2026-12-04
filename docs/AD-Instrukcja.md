@@ -318,6 +318,128 @@ alert to pytanie „sprawdź mnie", nie wyrok.
 
 ---
 
+## 9. Monitoring samego kontrolera (DC01 → Wazuh + Sysmon)
+
+`lab-win` już ślał telemetrię. Teraz to samo robimy na **DC01** — kontroler domeny to
+najcenniejszy cel w sieci (ma hashe haseł wszystkich kont), więc **musi** być monitorowany.
+
+### 9a. Agent Wazuha na DC01
+PowerShell **jako administrator** na DC01:
+
+```powershell
+cd $env:TEMP
+Invoke-WebRequest -Uri "https://packages.wazuh.com/4.x/windows/wazuh-agent-4.14.11-1.msi" -OutFile "wazuh-agent.msi"
+msiexec.exe /i "$env:TEMP\wazuh-agent.msi" /q `
+  WAZUH_MANAGER="192.168.180.142" `
+  WAZUH_REGISTRATION_PASSWORD="<HASLO_REJESTRACJI>" `
+  WAZUH_AGENT_NAME="DC01" `
+  WAZUH_AGENT_GROUP="windows"
+NET START WazuhSvc
+```
+
+> `<HASLO_REJESTRACJI>` to **sekret** z menedżera haseł (na serwerze Wazuha leży w
+> `/var/ossec/etc/authd.pass`) — **nie wpisuj go do repo ani nie zostawiaj na zrzutach.**
+
+**Pułapka (zdarzyła się u nas):** jeśli `msiexec` zarejestruje agenta ze **złym hasłem**,
+drugie uruchomienie z poprawnym hasłem **nic nie naprawi** (reconfigure to no-op —
+rejestracja już „jest"). Ręczna naprawa — wymuś ponowny enrollment:
+
+```powershell
+& "C:\Program Files (x86)\ossec-agent\agent-auth.exe" -m 192.168.180.142 -A DC01 -P "<HASLO_REJESTRACJI>"
+Restart-Service WazuhSvc
+```
+
+Szukaj w logu `Valid key received`. Stan **„Never connected"** po rejestracji = usługa
+jeszcze nie nawiązała sesji danych (port 1514) → `Restart-Service WazuhSvc` i po chwili
+agent jest **Active**. Sprawdzenie na serwerze Wazuha: `sudo /var/ossec/bin/agent_control -l`.
+
+### 9b. Sysmon na DC01
+Identycznie jak na `lab-win` (konfiguracja SwiftOnSecurity) + podpięcie kanału do agenta:
+
+```powershell
+cd $env:TEMP
+Invoke-WebRequest "https://download.sysinternals.com/files/Sysmon.zip" -OutFile "Sysmon.zip"
+Expand-Archive "Sysmon.zip" -DestinationPath "Sysmon" -Force
+Invoke-WebRequest "https://raw.githubusercontent.com/SwiftOnSecurity/sysmon-config/master/sysmonconfig-export.xml" -OutFile "Sysmon\sysmonconfig.xml"
+cd Sysmon
+.\Sysmon64.exe -accepteula -i sysmonconfig.xml
+
+# podpięcie kanału Sysmona do agenta Wazuha:
+$cfg = "C:\Program Files (x86)\ossec-agent\ossec.conf"
+$ins = "  <localfile><location>Microsoft-Windows-Sysmon/Operational</location><log_format>eventchannel</log_format></localfile>"
+(Get-Content $cfg -Raw).Replace("</ossec_config>", "$ins`r`n</ossec_config>") | Set-Content $cfg
+Restart-Service WazuhSvc
+```
+
+Lokalny podgląd, że Sysmon na DC01 faktycznie loguje (Event 1 = Process Create, 22 = DNS query):
+
+```powershell
+Get-WinEvent -LogName "Microsoft-Windows-Sysmon/Operational" -MaxEvents 5 |
+  Format-Table TimeCreated, Id, Message -AutoSize
+```
+
+![DC01 — Sysmon loguje lokalnie (Id 1 Process Create, 22 DNS query)](./screeny/ad/ad-14-dc01-sysmon-winevent.png)
+
+### 9c. Weryfikacja w Wazuhu
+Threat Hunting → Events, **Last 24h**:
+```
+agent.name: DC01 and data.win.system.channel: "Microsoft-Windows-Sysmon/Operational"
+```
+U nas: **35 trafień** z DC01 — m.in. reguły **92205** „Powershell process created an
+executable file in Windows root folder" (level 9) i **92031** „Discovery activity executed".
+To znów **nasza** aktywność (instalacja Sysmona) — ten sam triage co w 8c. Ważne, że
+**telemetria kontrolera dociera do SIEM**: od teraz realny atak na DC (np. `92205`
+uruchomiony nie przez nas) będzie widoczny.
+
+![DC01 — 35 zdarzeń Sysmona w Wazuhu](./screeny/ad/ad-15-dc01-sysmon-wazuh.png)
+
+---
+
+## 10. Pierwsza GPO na OU `Lab-Users`
+
+GPO (Group Policy Object) = zasada grupy nakładana na wszystko w OU. Robimy klasyczny,
+łatwy do sprawdzenia przykład: **blokada Panelu sterowania** dla użytkowników z `Lab-Users`.
+
+### 10a. Utwórz i podepnij GPO
+Na DC01: Server Manager → **Tools → Group Policy Management** (GPMC).
+
+1. **Forest → Domains → `lab.secops.net.pl`** → OU **`Lab-Users`**.
+2. Prawy klik na `Lab-Users` → **„Create a GPO in this domain, and Link it here…"**
+3. Nazwa: **`Lab - Blokada Panelu sterowania`** → OK.
+
+> Ta opcja robi dwie rzeczy naraz: **tworzy** GPO i **podpina** ją (link) do OU. W panelu
+> `Lab-Users` → zakładka **Linked Group Policy Objects** powinno być: **Link Enabled: Yes**,
+> **GPO Status: Enabled**.
+
+![GPMC — GPO podpięta do OU Lab-Users (Link Enabled, Enabled)](./screeny/ad/ad-16-gpo-link-lab-users.png)
+
+### 10b. Ustaw regułę
+Prawy klik na nowej GPO → **Edit** → **User Configuration → Policies → Administrative
+Templates → Control Panel** → **„Prohibit access to Control Panel and PC settings"** →
+**Enabled** → OK.
+
+> **Dlaczego User Configuration?** `jan.kowalski` to **użytkownik** w `Lab-Users`, więc
+> reguła „użytkownika" zadziała na niego **na każdym komputerze** w domenie. „Computer
+> Configuration" działałoby na komputery umieszczone w OU.
+
+### 10c. Zastosuj i sprawdź (na `lab-win`)
+Zalogowany jako **`LAB\jan.kowalski`**:
+
+```cmd
+gpupdate /force
+```
+Próba otwarcia Panelu sterowania / Ustawień → **zablokowana**:
+
+![GPO działa — Panel sterowania zablokowany dla jan.kowalski](./screeny/ad/ad-17-gpo-blokada-panel.webp)
+
+Weryfikacja, że GPO się zastosowała — `gpresult /r` → w **„Applied Group Policy Objects"**
+(konfiguracja użytkownika) powinna być **`Lab - Blokada Panelu sterowania`**.
+
+> **Pełny łańcuch AD w akcji:** domena → OU `Lab-Users` → GPO → użytkownik `jan.kowalski`
+> → endpoint `lab-win`. Dokładnie tak firmy zarządzają setkami komputerów centralnie.
+
+---
+
 ## Notatki / pojęcia (dla zapamiętania)
 
 - **Server Core vs Desktop Experience** — najczęstsza pomyłka przy instalacji. Dla
@@ -341,9 +463,9 @@ alert to pytanie „sprawdź mnie", nie wyrok.
 
 ## Co dalej (kolejne sesje)
 
-- **Sysmon + agent Wazuh na DC01** — monitoring samego kontrolera (Kerberos 4768/4769,
-  zmiany w AD, tworzenie kont). `lab-win` już zrobiony.
-- **GPO** — pierwsza zasada grupy podpięta do OU `Lab-Users`.
+- **Reguły Kerberos/AD w Wazuhu** — dedykowane alerty dla DC01: 4768/4769 (Kerberos TGT/TGS),
+  4720 (utworzenie konta), 4728/4732 (dodanie do grupy uprzywilejowanej), 4625 na kontrolerze.
 - **Reverse lookup zone** w DNS (rekordy PTR) — czystsza diagnostyka (`nslookup` bez „timed out").
 - **Scenariusz Purple Team** — atak z Kali na `lab-win`, detekcja w Sysmon/Wazuh, mapowanie na MITRE ATT&CK.
+- **Więcej GPO** — polityka haseł, blokada USB, baner logowania; GPO „Computer" na OU komputerów.
 - Więcej OU i kont w stylu firmowym (OU per dział/lokalizacja).
