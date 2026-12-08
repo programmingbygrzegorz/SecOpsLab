@@ -182,8 +182,8 @@ od surowego logu do alertu.
 - [x] Ćw.4 — własne reguły: `100337`, `100338` (rodzic–dziecko), nadpisanie `5710`
 - [x] Ćw.5 — syslog end-to-end (realny log przez sieć → alert w dashboardzie)
 - [x] Ćw.6 — FIM realtime na `lab-win` (added / modified / deleted)
-- [~] Ćw.7 — PowerShell Script Block Logging (4104) — skonfigurowane, weryfikacja w toku
-- [ ] Ćw.8 — SCA / benchmark CIS
+- [x] Ćw.7 — PowerShell Script Block Logging (4104) — wykryte przez regułę `91837`
+- [x] Ćw.8 — SCA / benchmark CIS — pełna pętla Blue Team (wykrycie → hardening w AD → ponowny skan)
 
 ### Ćw.1 — Agentless (monitoring bez agenta)
 
@@ -386,10 +386,57 @@ Weryfikacja: `data.win.system.eventID:4104 AND agent.name:lab-win` → pole
 zaciemnianie Base64 nie ukrywa niczego przed 4104 (PowerShell loguje to, co
 faktycznie wykonuje, już po dekodowaniu).
 
-### Ćw.8 — SCA / benchmark CIS
+**Co wykryło (weryfikacja):** benign test 4104 ma poziom `0`, więc **nie trafia**
+do `wazuh-alerts-*` (tam są tylko alerty). Zadziałała domyślna reguła **`91837`**
+„Possible string execution as code" (poziom 4, MITRE **T1059.001**) na podejrzanym
+`DownloadString` — alert z polem `data.win.eventdata.scriptBlockText`. Dekoder
+zdarzeń Windows to **`windows_eventchannel`** (nie `json` — mylące było to, że
+syntetyczny JSON w Ruleset Test dekodował się jako `json`; realne zdarzenia z
+kanału idą przez `windows_eventchannel`, co potwierdził `archives.json`).
 
-`TODO` — ocena zgodności z benchmarkiem CIS (Server management → Configuration →
-Policy monitoring / CIS-CAT). Do zrobienia w kolejnym podejściu.
+**Pobranie realnego logu do budowy reguły (technika):** żeby mieć surowy event do
+analizy, włącza się na chwilę archiwizację wszystkiego — `<logall>yes` i
+`<logall_json>yes` w `ossec.conf` managera → każde zdarzenie (nie tylko alerty)
+ląduje w `/var/ossec/logs/archives/archives.json`. Stamtąd kopiuje się realny
+`_source` do Ruleset Test / `wazuh-logtest`. Po diagnozie archiwa **wyłącza się z
+powrotem** (rosną bardzo szybko). Na Windows odpowiednik „skąd wziąć log" to
+`Get-WinEvent -LogName 'Microsoft-Windows-PowerShell/Operational' | ? Id -eq 4104`.
+
+### Ćw.8 — SCA / benchmark CIS (pełna pętla Blue Team)
+
+**SCA (Security Configuration Assessment)** to okresowy audyt konfiguracji agenta
+pod kątem polityk (tu: benchmark **CIS Microsoft Windows 11 Enterprise**). Różni
+się od reguł/alertów: reguły reagują na **zdarzenia w czasie**, SCA sprawdza
+**stan ustawień** (hasła, usługi, rejestr, uprawnienia) i co jakiś czas liczy
+wynik zgodności. GUI: **Endpoints → `lab-win` → Configuration assessment** (dawniej
+Security configuration assessment).
+
+**Start — stan wyjściowy:** skan CIS na `lab-win` dał **~24%** zgodności
+(ok. 117 passed / 356 failed). Każdy check ma ID, tytuł, opis, uzasadnienie i
+*Rationale/Remediation* — czyta się go jak gotową instrukcję hardeningu.
+
+**Pętla Blue Team na przykładzie checka `26003` „Ensure 'Minimum password length'
+is set to '14 or more character(s)'":**
+
+1. **Wykrycie:** SCA pokazał `26003` jako **Failed** (polityka haseł za słaba).
+2. **Naprawa — w AD, nie lokalnie:** `lab-win` jest w domenie `lab.secops.net.pl`,
+   więc politykę haseł wymusza się przez GPO na kontrolerze (`DC01`):
+   **Default Domain Policy** → *Computer Configuration → Policies → Windows Settings
+   → Security Settings → Account Policies → Password Policy* →
+   **Minimum password length = 14** (przy okazji: history 24, max age 365, min age 1,
+   complexity Enabled).
+   **Pułapka:** polityka haseł dla kont domenowych działa tylko z GPO podpiętego na
+   **korzeniu domeny** (Default Domain Policy), nie z GPO na zwykłym OU.
+3. **Propagacja i weryfikacja:** `gpupdate /force` na `lab-win`, potem
+   `net accounts` potwierdza `Minimum password length: 14`.
+4. **Ponowny skan:** `Restart-Service WazuhSvc` (wymusza natychmiastowy re-scan SCA)
+   → check **`26003` = Passed**. Wynik całości podniósł się do **118 passed /
+   355 failed**.
+
+To domknięcie pełnego cyklu obrony: **SCA wykrył lukę → naprawa w źródle (GPO w AD)
+→ SCA potwierdził zamknięcie**. Reszta 355 „Failed" to backlog hardeningu do
+systematycznego zamykania (wiele z nich to świadome decyzje labu albo wymaga
+dodatkowych GPO/ustawień rejestru).
 
 ### Notatki i pułapki Sesji 2
 
@@ -425,6 +472,18 @@ Policy monitoring / CIS-CAT). Do zrobienia w kolejnym podejściu.
 - **FIM `deleted` trzyma `sha1_after`:** usunięcie rozpoznaje się po
   `syscheck.event: deleted`, nie po braku hasha. Discover domyślnie pokazuje surowy
   `_source` — dodanie kolumn robi z tego czytelną tabelę.
+- **`decoded_as` dla zdarzeń Windows = `windows_eventchannel`** (nie `json`). Mylące
+  było to, że syntetyczny JSON w Ruleset Test dekodował się jako `json`; realne
+  zdarzenia z kanału eventchannel idą przez `windows_eventchannel` (potwierdzone w
+  `archives.json` i przez Sesję 1: `4625 → 60122`).
+- **Archiwa (`logall`/`logall_json`) jako narzędzie debugu:** włączane **na chwilę**,
+  żeby złapać surowy `_source` realnego zdarzenia (nie tylko alertu) do budowy
+  reguły, po czym **wyłączane** — `archives.json` rośnie bardzo szybko.
+- **Poziom 0 nie jest alertem:** benign 4104 ma poziom `0`, więc nie trafia do
+  `wazuh-alerts-*`. Mylące też bywają zapamiętane filtry w Discover (`rule.level: 15+`,
+  `manager.name`) — potrafią ukryć wyniki, warto je czyścić przy „No results".
+- **Hardening haseł domenowych = GPO na korzeniu domeny:** polityka haseł z Default
+  Domain Policy; GPO podpięte na zwykłym OU nie zadziała na konta domenowe.
 
 ---
 
