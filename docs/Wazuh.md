@@ -156,6 +156,278 @@ do historii powłoki.
 
 ---
 
+## Sesja 2 — zaawansowana detekcja: agentless, syslog, dekodery, reguły, FIM, PowerShell
+
+Ćwiczenie Securitum (Sesja 2): rozbudowa Wazuha o **własną logikę wykrywania** —
+monitoring bez agenta, odbiór syslog, pisanie dekoderów i reguł, FIM w czasie
+rzeczywistym i logowanie PowerShell. Przykładowe adresy ze szkolenia (`10.0.50.x`)
+zaadaptowane do labu (`192.168.180.x`).
+
+Cel: samodzielnie skonfigurować i **zweryfikować w dashboardzie** każdy mechanizm —
+od surowego logu do alertu.
+
+### Środowisko (dodatki Sesji 2)
+
+| Rola | Maszyna | Adres | Uwaga |
+|---|---|---|---|
+| Manager | `wazuh-srv` | `192.168.180.142` | odbiera agentless i syslog |
+| Host agentless / źródło syslog | `k3s-worker-1` | `192.168.180.52` | monitorowany przez SSH, bez agenta; wysyła też logi na `:514` |
+| Agent Windows | `lab-win` | — | FIM realtime + PowerShell 4104 |
+
+### Postęp
+
+- [x] Ćw.1 — agentless (SSH integrity check) na `k3s-worker-1`
+- [x] Ćw.2 — odbiór syslog na porcie `514/tcp`
+- [x] Ćw.3 — własny dekoder `example` (program_name + pola)
+- [x] Ćw.4 — własne reguły: `100337`, `100338` (rodzic–dziecko), nadpisanie `5710`
+- [x] Ćw.5 — syslog end-to-end (realny log przez sieć → alert w dashboardzie)
+- [x] Ćw.6 — FIM realtime na `lab-win` (added / modified / deleted)
+- [~] Ćw.7 — PowerShell Script Block Logging (4104) — skonfigurowane, weryfikacja w toku
+- [ ] Ćw.8 — SCA / benchmark CIS
+
+### Ćw.1 — Agentless (monitoring bez agenta)
+
+Monitorowanie maszyny, na której **nie można** (lub nie chcemy) instalować agenta —
+Wazuh loguje się po SSH i porównuje stan plików. Blok w `ossec.conf` managera:
+
+```xml
+<agentless>
+  <type>ssh_integrity_check_linux</type>
+  <frequency>300</frequency>
+  <host>wazuh-agentless@192.168.180.52</host>
+  <state>periodic</state>
+  <arguments>/bin /etc /sbin</arguments>
+</agentless>
+```
+
+Rejestracja hosta: `/var/ossec/agentless/register_host.sh` (zapisuje poświadczenie
+do `.passlist`, Base64). Klucz SSH generowany dla użytkownika `wazuh`
+(`sudo -u wazuh ssh-keygen …`) i wgrany na hosta.
+
+**Weryfikacja:** w `ossec.log` wpis `Test passed for 'wazuh-agentless@192.168.180.52'`
+oraz `INFO: Starting/Finished`. Zmiana pliku na hoście (`echo … | sudo tee -a
+/etc/<plik>`) → alert `syscheck_integrity_changed` (reguły 550/554).
+
+**Pułapka (expect):** agentless działa na skryptach `expect` — na świeżym Ubuntu
+`expect` nie było, log pokazywał `Expect command not found (127)`. Naprawa:
+`apt install -y expect` + restart managera.
+
+**Pułapka (gdzie szukać alertu):** zdarzenia agentless **nie** mają osobnego agenta
+— trafiają pod `agent.name: wazuh-srv` (`agent.id 000`), a host rozpoznaje się po
+polu `agentless.host` (`192.168.180.52`). Bare-term `demko` w Discover nie trafiał;
+`agentless.host : "192.168.180.52"` zwrócił komplet. Przy wielu takich hostach
+filtruje się właśnie po `agentless.host`.
+
+### Ćw.2 — Odbiór syslog (port 514)
+
+Przyjmowanie logów od urządzeń, które nie mają agenta (firewalle, switche, routery).
+Blok w `ossec.conf`:
+
+```xml
+<remote>
+  <connection>syslog</connection>
+  <port>514</port>
+  <protocol>tcp</protocol>
+  <allowed-ips>192.168.180.0/24</allowed-ips>
+</remote>
+```
+
+`allowed-ips` zawęża nadawców do sieci labu (syslog po TCP jest bez
+uwierzytelnienia — inaczej każdy mógłby wstrzykiwać logi). Weryfikacja nasłuchu:
+`ss -tlnp | grep 514` → `0.0.0.0:514 wazuh-remoted`.
+
+### Ćw.3 — Własny dekoder
+
+Dekoder wyłuskuje pola z surowego logu aplikacji, której Wazuh nie zna. Plik
+`/var/ossec/etc/decoders/local_decoder.xml`:
+
+```xml
+<decoder name="example">
+  <program_name>example</program_name>
+</decoder>
+<decoder name="example-fields">
+  <parent>example</parent>
+  <regex>^test connection from (\S+) via (\S+)</regex>
+  <order>srcip, protocol</order>
+</decoder>
+```
+
+Dekoder-rodzic łapie po `program_name`, dziecko wyciąga pola: `(\S+)` = grupa
+przechwytująca (ciąg bez spacji), a `<order>` nadaje im nazwy — użyto **standardowych**
+`srcip`/`protocol`, żeby dostać za darmo mapy GeoIP, filtry i korelację.
+
+Test: `/var/ossec/bin/wazuh-logtest` (lub GUI → **Ruleset Test**) — trzy fazy:
+Phase 1 (pre-decoding: `program_name`), Phase 2 (dekodowanie: `srcip`, `protocol`),
+Phase 3 (reguły).
+
+**Pułapka (format daty):** pre-decoding RFC 3164 wymaga dnia dopełnionego do dwóch
+znaków. `Dec 5 …` (jedna spacja) → „No decoder matched" (Phase 1 nie wyciągał
+`program_name`). `Dec  5 …` (dwie spacje) → działa. Zasada diagnozy: gdy dekoder nie
+łapie, **najpierw sprawdź Phase 1** — czy jest `program_name`.
+
+### Ćw.4 — Własne reguły
+
+Plik `/var/ossec/etc/rules/local_rules.xml`. Własne ID **od 100000 w górę**
+(kolizja ID = cicha awaria, bez błędu). Poziomy 0 (ignorowane) → 16; od 12 w górę
+Wazuh wysyła maila (`rule.mail: true`).
+
+**4a — reguła na dekoderze (log → alert):**
+```xml
+<rule id="100337" level="7">
+  <decoded_as>example</decoded_as>
+  <description>Test connection from $(srcip) via $(protocol)</description>
+</rule>
+```
+`$(srcip)` / `$(protocol)` wstrzykują wyłuskane pola do opisu alertu.
+
+**4b — rodzic → dziecko (`if_sid` + warunek, eskalacja):**
+```xml
+<rule id="100338" level="12">
+  <if_sid>100337</if_sid>
+  <srcip>192.168.1.1</srcip>
+  <description>Połączenie z oznaczonego hosta $(srcip) — ESKALACJA!</description>
+</rule>
+```
+Dziecko sprawdza się **tylko** po rodzicu i podbija poziom, gdy `srcip` z czarnej
+listy. Weryfikacja (Ruleset Test): log z `192.168.1.1` → reguła **100338**, level
+**12**, `mail: true`; log z innego adresu → tylko **100337**, level **7**,
+`mail: false`. Ten sam typ logu, kontekst decyduje o wadze.
+
+**4c — nadpisanie gotowej reguły (`overwrite="yes"`):**
+```xml
+<rule id="5710" level="10" overwrite="yes">
+  <if_sid>5700</if_sid>
+  <match>illegal user|invalid user</match>
+  <description>sshd: Proba logowania na nieistniejacego uzytkownika [NADPISANE - lab, level 10]</description>
+</rule>
+```
+Zmiana poziomu gotowej reguły z ruleset **bez** edycji plików w `/var/ossec/ruleset/`
+(te nadpisuje aktualizacja). Warunki `if_sid`/`match` trzeba odtworzyć 1:1 — oryginał
+podejrzeć wcześniej w **Server management → Rules** (szukaj `5710`). Test linią sshd
+`… Invalid user admin from 10.0.0.5 port 2222 ssh2` → Phase 3: `5710`, level `10`.
+
+### Ćw.5 — Syslog end-to-end (realny log przez sieć)
+
+Różnica wobec Ruleset Test (symulacja offline): tu log faktycznie wchodzi przez
+sieć → `wazuh-remoted` → dekoder → reguła → alert → indeks → dashboard. Wysyłka
+z hosta `k3s-worker-1`:
+
+```bash
+logger -n 192.168.180.142 -P 514 -T --rfc3164 -t example "test connection from 192.168.1.1 via tcp"
+```
+
+Weryfikacja: w **Discover** (`wazuh-alerts-*`) `rule.id:100338` → alert level 12,
+`data.srcip: 192.168.1.1`, `location: 192.168.180.52` (nadawca), `agent.name:
+wazuh-srv` (odebrał manager — syslog nie zna „agentów").
+
+Ta część zjadła najwięcej czasu — dwie realne przeszkody, obie opisane w
+**Notatkach** poniżej: **(1)** `ufw` blokujący 514, **(2)** `logger` wysyłający
+format **RFC 5424** zamiast oczekiwanego przez Wazuha **RFC 3164**.
+
+### Ćw.6 — FIM realtime (File Integrity Monitoring)
+
+„Kamera" na plikach: Wazuh robi odcisk (hash) i alarmuje przy dodaniu/zmianie/
+usunięciu. Na agencie `lab-win`, w bloku `<syscheck>` pliku
+`C:\Program Files (x86)\ossec-agent\ossec.conf`:
+
+```xml
+<directories realtime="yes" report_changes="yes" check_all="yes">C:\lab-fim</directories>
+```
+
+- `realtime="yes"` — reakcja w sekundy (Windows: FileSystemWatcher)
+- `report_changes="yes"` — pokazuje **co** się zmieniło (różnica treści)
+- `check_all="yes"` — hash, rozmiar, uprawnienia, właściciel, daty
+
+Po `Restart-Service WazuhSvc` i operacjach na pliku — trzy typy alertów:
+
+| Operacja | `syscheck.event` | Reguła |
+|---|---|---|
+| dodanie | `added` | 554 |
+| zmiana | `modified` | 550 (z `syscheck.diff` — treścią zmiany) |
+| usunięcie | `deleted` | 553 |
+
+**Pułapka (jak czytać usunięcie):** zdarzenie `deleted` **nadal** zawiera
+`sha1_after` (ostatni znany odcisk pliku), więc na liście wygląda jak „plik istnieje".
+Usunięcie rozpoznaje się po polu **`syscheck.event: deleted`**, nie po braku hasha.
+Dodatkowo domyślny widok Discover pokazuje surowy `_source` — warto dodać kolumny
+`rule.id`, `rule.description`, `syscheck.event`, `syscheck.path` (⊕ przy polu),
+albo używać **Threat Hunting → Events** (kolumny gotowe).
+
+### Ćw.7 — PowerShell Script Block Logging (Event 4104)
+
+4104 loguje **treść** każdego wykonanego bloku PowerShell — nawet rozkodowaną z
+Base64 (MITRE T1059.001, ataki „fileless").
+
+**Krok 1 — włączenie polityki (rejestr, odpowiednik GPO):**
+```powershell
+$p = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging"
+New-Item -Path $p -Force | Out-Null
+Set-ItemProperty -Path $p -Name EnableScriptBlockLogging -Value 1
+```
+
+**Krok 2 — zbieranie kanału przez agenta** (`ossec.conf`, blok `<localfile>` na
+najwyższym poziomie, przed `</ossec_config>`):
+```xml
+<localfile>
+  <location>Microsoft-Windows-PowerShell/Operational</location>
+  <log_format>eventchannel</log_format>
+</localfile>
+```
+
+**Krok 3 — test (udawany atak — zaciemniony Base64):**
+```powershell
+$cmd = 'Write-Output "SecOpsLab test 4104"'
+$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+powershell -EncodedCommand $enc
+```
+
+Weryfikacja: `data.win.system.eventID:4104 AND agent.name:lab-win` → pole
+`data.win.eventdata.scriptBlockText` zawiera **rozkodowaną** komendę. Pointa:
+zaciemnianie Base64 nie ukrywa niczego przed 4104 (PowerShell loguje to, co
+faktycznie wykonuje, już po dekodowaniu).
+
+### Ćw.8 — SCA / benchmark CIS
+
+`TODO` — ocena zgodności z benchmarkiem CIS (Server management → Configuration →
+Policy monitoring / CIS-CAT). Do zrobienia w kolejnym podejściu.
+
+### Notatki i pułapki Sesji 2
+
+> Najcenniejsza część — realne przeszkody i jak je rozwiązaliśmy.
+
+- **expect przy agentless:** skrypty agentless są oparte na `expect`; brak pakietu →
+  `Expect command not found (127)`. Naprawa: `apt install -y expect`.
+- **Timeout startu indexera:** `wazuh-indexer` padał z `start operation timed out`
+  (OpenSearch startuje wolniej niż domyślny timeout systemd; RAM i dysk były OK).
+  Naprawa: drop-in `/etc/systemd/system/wazuh-indexer.service.d/timeout.conf` z
+  `[Service]\nTimeoutStartSec=600`, `daemon-reload`, `reset-failed`, restart.
+- **Agentless pod `agent.name: wazuh-srv`:** zdarzenia bez agenta nie mają osobnego
+  agenta w dashboardzie — filtruje się po `agentless.host`, nie po `agent.name`.
+- **Data RFC 3164 (dwie spacje):** pre-decoding wymaga dnia dopełnionego spacją
+  (`Dec  5`, nie `Dec 5`). Przy „No decoder matched" sprawdzaj **najpierw Phase 1**.
+- **Firewall vs syslog:** `ufw` domyślnie blokował `514/tcp` — log dochodził do
+  sieci, ale nie do remoted. Naprawa (least privilege):
+  `ufw allow from 192.168.180.0/24 to any port 514 proto tcp`. Dwie warstwy tego
+  samego ograniczenia: firewall + `allowed-ips` w konfiguracji.
+- **RFC 5424 vs RFC 3164 (klucz Ćw.5):** `logger` domyślnie wysyłał **RFC 5424**
+  (`<13>1 2026-12-08T… host example - - [structured data] …`), a domyślny
+  pre-dekoder Wazuha rozumie **RFC 3164** (`<13>Mon DD HH:MM:SS host example: …`).
+  Efekt: log dochodził (potwierdzone `tcpdump -A 'tcp port 514'`), ale `program_name`
+  nie był wyłuskiwany → zero alertu. Naprawa: flaga **`--rfc3164`** w `logger`.
+  Rozpoznanie 5424 „na oko": cyfra wersji `1` po `<pri>`, data ISO 8601, dane
+  strukturalne w `[ ]`. W produkcji dla 5424 pisze się osobny dekoder.
+- **`tcpdump -A` jako pierwszy krok diagnozy syslog:** „czy log w ogóle dociera i
+  jak wygląda?" — zanim zacznie się debugować dekodery. To rozstrzygnęło Ćw.5.
+- **Umiejscowienie bloków w `ossec.conf`:** wpis musi trafić do **swojego** bloku
+  (`<syscheck>` dla FIM, `<localfile>` dla logów) i **wewnątrz** `<ossec_config>…
+  </ossec_config>`. Dwukrotnie wpis wylądował źle (w `<client>` zamiast `<syscheck>`;
+  za `</ossec_config>`) i był ignorowany.
+- **FIM `deleted` trzyma `sha1_after`:** usunięcie rozpoznaje się po
+  `syscheck.event: deleted`, nie po braku hasha. Discover domyślnie pokazuje surowy
+  `_source` — dodanie kolumn robi z tego czytelną tabelę.
+
+---
+
 ## Formularze
 
 Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
