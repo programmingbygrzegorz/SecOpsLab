@@ -112,14 +112,21 @@ projektu — hasła/tokeny jako placeholdery, nigdy do repo):
 
 ```
 ARTEX_LLM_PROVIDER=ollama
-ARTEX_LLM_BASE_URL=http://host.docker.internal:11434
-ARTEX_LLM_PRIVATE_ENDPOINTS=host.docker.internal:11434
+ARTEX_LLM_BASE_URL=http://192.168.180.1:11434       # Ollama na HOŚCIE Windows (brama VMnet8)
+ARTEX_LLM_PRIVATE_ENDPOINTS=192.168.180.1:11434
 ARTEX_LLM_MODEL=qwen3:14b
 ARTEX_SANDBOX=required
 ARTEX_TASK_BUDGET_TOKENS=<limit>       # kill switch budżetowy
 ARTEX_RUNNER_TOKEN=<openssl rand -hex 32>
 POSTGRES_PASSWORD=<losowe>
 ```
+
+> **Uwaga o adresie (ważne):** Ollama działa na **hoście Windows**, a ARTEX w Dockerze
+> **wewnątrz osobnej VM Linux**. Dlatego `host.docker.internal` tu **nie** zadziała
+> (wskazywałby na VM, nie na hosta) — ARTEX musi wołać hosta po adresie karty labu
+> **`192.168.180.1`** (VMnet8). Dlatego Ollama na hoście musi nasłuchiwać na tym
+> adresie: `OLLAMA_HOST=192.168.180.1:11434` (lub `0.0.0.0`) + reguła zapory
+> wpuszczająca `11434` tylko z `192.168.180.0/24`.
 
 Instalacja (ścieżka all-Docker na VM Linux): `git clone` repo ARTEX → `./install.sh`
 → opcja „all-Docker". Konsola na `http://localhost:8787` (`/setup` + token z logów).
