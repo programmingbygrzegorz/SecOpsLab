@@ -63,6 +63,7 @@ ani NAT.
 - [docs/Wazuh-Podstawy.md](./docs/Wazuh-Podstawy.md) — **Wazuh od zera**: architektura, komponenty, modele wdrożenia i pojęcia (EPS, eventy, shardy) z diagramami.
 - [docs/Wazuh-Instrukcja.md](./docs/Wazuh-Instrukcja.md) — **instrukcja krok po kroku**: jak postawić Wazuha i agentów, każde polecenie opisane dla początkującego.
 - [docs/Wazuh.md](./docs/Wazuh.md) — dziennik wdrożenia i ćwiczeń z Wazuh (Blue Team): **Sesja 1** (środowisko, agenty, enrollment) i **Sesja 2** (agentless, syslog, dekodery, reguły, FIM, PowerShell 4104).
+- [docs/Wazuh-Komendy-Linux.md](./docs/Wazuh-Komendy-Linux.md) — **ściąga poleceń Linux** z ćwiczeń Wazuh: instalacja, weryfikacja, enrollment, zapora, agentless, syslog, dekodery, diagnostyka (`tcpdump`, `wazuh-logtest`, `ufw`, `agent-auth`).
 - [docs/Wazuh-Formularz.md](./docs/Wazuh-Formularz.md) — formularze ćwiczenia Sesji 1 (3.1–3.6).
 - [docs/Wazuh-materialy/](./docs/Wazuh-materialy/) — materiały do ćwiczeń (własne opracowanie na bazie szkolenia): karta ćwiczeń Sesji 2.
 - [docs/AD-Instrukcja.md](./docs/AD-Instrukcja.md) — **Active Directory krok po kroku**: instalacja Windows Server 2025, awans na kontroler domeny `lab.secops.net.pl`, weryfikacja — każdy wybór opisany dla początkującego.
