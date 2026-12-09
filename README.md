@@ -65,6 +65,7 @@ ani NAT.
 - [docs/Wazuh.md](./docs/Wazuh.md) — dziennik wdrożenia i ćwiczeń z Wazuh (Blue Team): **Sesja 1** (środowisko, agenty, enrollment) i **Sesja 2** (agentless, syslog, dekodery, reguły, FIM, PowerShell 4104).
 - [docs/Wazuh-Komendy-Linux.md](./docs/Wazuh-Komendy-Linux.md) — **ściąga poleceń Linux** z ćwiczeń Wazuh: instalacja, weryfikacja, enrollment, zapora, agentless, syslog, dekodery, diagnostyka (`tcpdump`, `wazuh-logtest`, `ufw`, `agent-auth`).
 - [docs/Purple-ARTEX.md](./docs/Purple-ARTEX.md) — **roadmapa Purple Team**: autonomiczny atak AI (ARTEX + lokalna Ollama/GPU) na izolowany cel, detekcja w Wazuh/Suricata, reagowanie (TheHive) i raport pokrycia (VECTR / MITRE ATT&CK). Architektura mini-SOC, bezpieczniki, szacunki czasu.
+- [docs/ARTEX-Instrukcja.md](./docs/ARTEX-Instrukcja.md) — **instalacja ARTEX krok po kroku** (Faza 4–5): warunki wstępne, `.env` (podłączenie lokalnej Ollamy `qwen3:14b`), build Docker Compose, setup token, konsola przez tunel SSH, zakres ataku i bezpieczniki.
 - [docs/Wazuh-Formularz.md](./docs/Wazuh-Formularz.md) — formularze ćwiczenia Sesji 1 (3.1–3.6).
 - [docs/Wazuh-materialy/](./docs/Wazuh-materialy/) — materiały do ćwiczeń (własne opracowanie na bazie szkolenia): karta ćwiczeń Sesji 2.
 - [docs/AD-Instrukcja.md](./docs/AD-Instrukcja.md) — **Active Directory krok po kroku**: instalacja Windows Server 2025, awans na kontroler domeny `lab.secops.net.pl`, weryfikacja — każdy wybór opisany dla początkującego.

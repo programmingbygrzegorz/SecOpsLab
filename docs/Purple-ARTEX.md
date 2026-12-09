@@ -63,8 +63,8 @@ Blue Team wartym opisania w raporcie.
 
 | Element | Gdzie | Rola | Status |
 |---|---|---|---|
-| **Ollama + model** | host Windows (GPU) | lokalny LLM — „mózg" ARTEX-a | 🔧 w budowie |
-| **ARTEX** | lekka VM Linux (Docker) | autonomiczny napastnik (uruchamia realne narzędzia) | ⏳ |
+| **Ollama + model** | host Windows (GPU) | lokalny LLM — „mózg" ARTEX-a | ✅ działa (`qwen3:14b`, bind do labu) |
+| **ARTEX** | lekka VM Linux (Docker) | autonomiczny napastnik (uruchamia realne narzędzia) | 🔧 instrukcja gotowa ([ARTEX-Instrukcja.md](./ARTEX-Instrukcja.md)) |
 | **Metasploitable 2** | VM, cel (izolowany) | autoryzowana ofiara | ❓ do potwierdzenia |
 | **Wazuh** | `wazuh-srv` / `192.168.180.142` | SIEM — detekcja i alerty | ✅ działa |
 | **Suricata** | VM NIDS | detekcja ruchu sieciowego | ⏳ opcjonalnie |
@@ -192,10 +192,10 @@ Status detekcji wg konwencji VECTR: **Blocked / Alerted / Logged / Not Detected*
 
 ## 9. Postęp
 
-- [~] Faza 1 — Ollama + model `qwen3:14b` (instalacja w toku)
-- [ ] Faza 2 — zabezpieczenie Ollamy (bind + zapora)
-- [ ] Faza 3 — VM Linux dla ARTEX + Docker
-- [ ] Faza 4 — instalacja ARTEX
+- [x] Faza 1 — Ollama + model `qwen3:14b` (zainstalowany na hoście, GPU)
+- [x] Faza 2 — zabezpieczenie Ollamy (bind `192.168.180.1:11434` + reguła zapory 11434 z `192.168.180.0/24`)
+- [x] Faza 3 — VM Linux dla ARTEX + Docker (`artex` 192.168.180.50, Docker 29.x/Compose v2/buildx)
+- [~] Faza 4 — instalacja ARTEX (instrukcja: [ARTEX-Instrukcja.md](./ARTEX-Instrukcja.md))
 - [ ] Faza 5 — konfiguracja + pierwszy atak na Metasploitable
 - [ ] Faza 6 — Suricata (opcja)
 - [ ] Faza 7 — TheHive (opcja)
