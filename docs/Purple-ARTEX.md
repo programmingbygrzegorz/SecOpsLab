@@ -69,6 +69,7 @@ Blue Team wartym opisania w raporcie.
 | **Wazuh** | `wazuh-srv` / `192.168.180.142` | SIEM — detekcja i alerty | ✅ działa |
 | **Suricata** | VM NIDS | detekcja ruchu sieciowego | ⏳ opcjonalnie |
 | **TheHive** | VM/Docker | reagowanie na incydent (case management SOC) | ⏳ opcjonalnie |
+| **Blue Team AI** | VM/Docker (Python + Ollama) | agentic AI — autonomiczny analityk SOC (triage alertów → case w TheHive) | ⏳ opcjonalnie |
 | **VECTR** | Docker | raport pokrycia detekcji (Purple) | ⏳ opcjonalnie |
 
 **Czego NIE potrzebujemy:** Kali Linux — rolę napastnika pełni ARTEX. (Kali tylko
@@ -148,6 +149,7 @@ Licencja **AGPL-3.0**.
 | 7. TheHive (opcja) | reagowanie: alert Wazuha → case | +2–4 h |
 | 8. VECTR + raport (opcja) | heatmapa ATT&CK, pokrycie detekcji | +1–2 h |
 | **Pełna wersja** | mini-SOC: ARTEX → Wazuh → TheHive → VECTR | **~16–18 h** |
+| 9. Blue Team Agentic AI (rozszerzenie) | analityk SOC na lokalnym LLM: alert → triage → case | +3–5 h |
 
 Realnie: **2–3 sesje** na rdzeń, **4–6 sesji** na pełną wersję. Największe zmienne:
 prędkość łącza (model ~9 GB, ISO, obrazy Docker) i pierwsze potknięcia z buildem
@@ -165,7 +167,51 @@ ARTEX-a (PostgreSQL, obrazy Docker).
 
 ---
 
-## 8. Raportowanie
+## 8. Blue Team — Agentic AI (autonomiczny analityk SOC)
+
+Lustrzane odbicie ARTEX-a: tam **AI atakuje** (Red), tu **AI broni** (Blue), a człowiek
+jest sędzią. Domyka scenariusz Purple w efektowną pętlę **„AI vs AI"** — mocny,
+rzadki materiał do portfolio. Używa **tej samej Ollamy** (qwen3:14b ma `tools`),
+więc nie wymaga nowej infrastruktury dla „mózgu".
+
+### Co robi agent
+
+```
+ARTEX atakuje  ->  Wazuh alert  ->  [Blue AI] triage  ->  TheHive case  ->  człowiek decyduje
+```
+
+1. **Pobiera alerty z Wazuha** (API) — na bieżąco albo wsadowo.
+2. **Wzbogaca i koreluje** — co to za host, powiązane zdarzenia, reputacja IP.
+3. **Klasyfikuje** — severity + mapowanie techniki na **MITRE ATT&CK**.
+4. **Proponuje reakcję** — izolacja/blokada/reguła, ale **tylko jako propozycja**
+   (człowiek zatwierdza; agent sam nic nie wykonuje na maszynach).
+5. **Zakłada i opisuje case w TheHive** — podsumowanie incydentu, obserwable,
+   rekomendacje. To właśnie **rola TheHive**: agent prowadzi tu śledztwo nad alertem.
+
+### Jak zbudować (szkic)
+
+Nie trzeba ciężkiego frameworka — wystarczy **pętla tool-calling w Pythonie** na
+Ollamie: definiujesz narzędzia (`get_wazuh_alerts`, `lookup_ip`, `create_thehive_case`),
+a model w kółko „myśli → woła narzędzie → czyta wynik → decyduje". Lokalny model =
+pełna prywatność, zero kosztów API, działa offline w labie.
+
+### Bezpieczniki
+
+- **Człowiek w pętli dla każdej akcji** — agent **czyta** Wazuha i **proponuje**;
+  żadnej autonomicznej blokady/izolacji bez zatwierdzenia.
+- **Ograniczony zakres** — tylko API Wazuha/TheHive (read + tworzenie case), nic poza tym.
+- **Lokalny LLM** — dane incydentu nie wychodzą poza lab.
+
+### Uczciwie i kiedy
+
+Lokalny 14B do **triage, korelacji i streszczeń** wystarczy; do głębokiego,
+nietypowego śledztwa jest słabszy od modeli frontier — co samo w sobie jest
+**wnioskiem do raportu** („gdzie lokalny model wystarcza, a gdzie nie"). Kolejność:
+**dopiero po rdzeniu** (ARTEX → Wazuh), bo agent potrzebuje realnych alertów do pracy.
+
+---
+
+## 9. Raportowanie
 
 | Narzędzie | Rola | Koszt |
 |---|---|---|
@@ -190,7 +236,7 @@ Status detekcji wg konwencji VECTR: **Blocked / Alerted / Logged / Not Detected*
 
 ---
 
-## 9. Postęp
+## 10. Postęp
 
 - [x] Faza 1 — Ollama + model `qwen3:14b` (zainstalowany na hoście, GPU)
 - [x] Faza 2 — zabezpieczenie Ollamy (bind `192.168.180.1:11434` + reguła zapory 11434 z `192.168.180.0/24`)
@@ -200,10 +246,11 @@ Status detekcji wg konwencji VECTR: **Blocked / Alerted / Logged / Not Detected*
 - [ ] Faza 6 — Suricata (opcja)
 - [ ] Faza 7 — TheHive (opcja)
 - [ ] Faza 8 — VECTR + raport pokrycia (opcja)
+- [ ] Faza 9 — Blue Team Agentic AI: autonomiczny analityk SOC (rozszerzenie, po rdzeniu)
 
 ---
 
-## 10. Źródła
+## 11. Źródła
 
 - ARTEX (repo, licencja AGPL-3.0): https://github.com/BaaRai/ARTEX
 - Ostrzeżenie o nadużyciach (kontekst): FBI FLASH, CERT-EU, Picus Security
