@@ -220,7 +220,7 @@ Zanim puścisz pierwszy atak:
 
 Dopiero wtedy odpalasz pierwsze zadanie (np. rozpoznanie/skan Metasploitable) i
 przechodzisz do Blue Team: patrzysz, co **Wazuh/Suricata** wykryły, i wypełniasz
-tabelę raportu (MITRE ATT&CK) w [Purple-ARTEX.md](./Purple-ARTEX.md) §8.
+tabelę raportu (MITRE ATT&CK) w [Purple-ARTEX.md](./Purple-ARTEX.md) §9.
 
 ---
 
