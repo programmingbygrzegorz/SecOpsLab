@@ -12,3 +12,6 @@ authd.pass
 
 # Napisy/transkrypcje z kursów (materiały szkoleniowe, nie do repo)
 *.vtt
+
+# Materiały szkoleniowe CompTIA — prawa autorskie, tylko lokalnie
+docs/Coptia Security Plus/
