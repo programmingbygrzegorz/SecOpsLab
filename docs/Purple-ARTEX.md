@@ -64,10 +64,12 @@ Blue Team wartym opisania w raporcie.
 | Element | Gdzie | Rola | Status |
 |---|---|---|---|
 | **Ollama + model** | host Windows (GPU) | lokalny LLM — „mózg" ARTEX-a | ✅ działa (`qwen3:14b`, bind do labu) |
-| **ARTEX** | lekka VM Linux (Docker) | autonomiczny napastnik (uruchamia realne narzędzia) | 🔧 instrukcja gotowa ([ARTEX-Instrukcja.md](./ARTEX-Instrukcja.md)) |
-| **Metasploitable 2** | VM, cel (izolowany) | autoryzowana ofiara | ❓ do potwierdzenia |
+| **ARTEX** | lekka VM Linux (Docker) | autonomiczny napastnik (uruchamia realne narzędzia) | ✅ działa — recon + exploit (root) na Metasploitable ([ARTEX-Instrukcja.md](./ARTEX-Instrukcja.md)) |
+| **Metasploitable 2** | VM, cel (izolowany) | autoryzowana ofiara | ✅ działa (`192.168.16.128`, izolowany segment) |
 | **Wazuh** | `wazuh-srv` / `192.168.180.142` | SIEM — detekcja i alerty | ✅ działa |
 | **Suricata** | VM NIDS | detekcja ruchu sieciowego | ⏳ opcjonalnie |
+| **OpenVAS / Greenbone** | VM/Docker (2. karta w segmencie ataku) | skaner podatności — inwentaryzacja CVE/CVSS celu | ⏳ opcjonalnie |
+| **OWASP ZAP** | Kali/Docker (segment ataku) | skaner aplikacji webowych (DVWA/Mutillidae na Metasploitable) | ⏳ opcjonalnie |
 | **TheHive** | VM/Docker | reagowanie na incydent (case management SOC) | ⏳ opcjonalnie |
 | **Blue Team AI** | VM/Docker (Python + Ollama) | agentic AI — autonomiczny analityk SOC (triage alertów → case w TheHive) | ⏳ opcjonalnie |
 | **VECTR** | Docker | raport pokrycia detekcji (Purple) | ⏳ opcjonalnie |
@@ -146,6 +148,8 @@ Licencja **AGPL-3.0**.
 | 5. Konfiguracja + 1. atak | profil LLM, scope=Metasploitable, bramki, test | ~1 h |
 | **Rdzeń razem** | ARTEX atakuje → Wazuh wykrywa | **~6–8 h** |
 | 6. Suricata (opcja) | VM NIDS + integracja z Wazuhem | +2–3 h |
+| 6b. OpenVAS / Greenbone (opcja) | skaner podatności (Docker), skan Metasploitable → lista CVE; skan widoczny dla Suricaty | +2–4 h (+ długi pierwszy sync baz) |
+| 6c. OWASP ZAP (opcja) | skaner aplikacji webowych na DVWA/Mutillidae (Metasploitable); active scan → detekcja w Suricacie/Wazuhu | +2–3 h |
 | 7. TheHive (opcja) | reagowanie: alert Wazuha → case | +2–4 h |
 | 8. VECTR + raport (opcja) | heatmapa ATT&CK, pokrycie detekcji | +1–2 h |
 | **Pełna wersja** | mini-SOC: ARTEX → Wazuh → TheHive → VECTR | **~16–18 h** |
@@ -161,9 +165,11 @@ ARTEX-a (PostgreSQL, obrazy Docker).
 
 - **Rdzeń (obowiązkowe):** Ollama+model, VM ARTEX, Metasploitable, Wazuh. To już
   jest kompletny, pokazowy scenariusz Purple.
-- **Opcjonalne „na bogato" (pod CV):** Suricata (detekcja sieciowa), TheHive
-  (workflow reagowania SOC), VECTR (raport pokrycia). Dokładamy po tym, jak rdzeń
-  działa — nie ma sensu stawiać ich, zanim będzie **co** wykrywać i raportować.
+- **Opcjonalne „na bogato" (pod CV):** Suricata (detekcja sieciowa), OpenVAS /
+  Greenbone (skaner podatności — zarządzanie podatnościami i porównanie „skaner vs
+  agent AI"), OWASP ZAP (testy warstwy webowej na DVWA/Mutillidae), TheHive (workflow
+  reagowania SOC), VECTR (raport pokrycia). Dokładamy po tym, jak rdzeń działa — nie
+  ma sensu stawiać ich, zanim będzie **co** wykrywać i raportować.
 
 ---
 
@@ -241,9 +247,11 @@ Status detekcji wg konwencji VECTR: **Blocked / Alerted / Logged / Not Detected*
 - [x] Faza 1 — Ollama + model `qwen3:14b` (zainstalowany na hoście, GPU)
 - [x] Faza 2 — zabezpieczenie Ollamy (bind `192.168.180.1:11434` + reguła zapory 11434 z `192.168.180.0/24`)
 - [x] Faza 3 — VM Linux dla ARTEX + Docker (`artex` 192.168.180.50, Docker 29.x/Compose v2/buildx)
-- [~] Faza 4 — instalacja ARTEX (instrukcja: [ARTEX-Instrukcja.md](./ARTEX-Instrukcja.md))
-- [ ] Faza 5 — konfiguracja + pierwszy atak na Metasploitable
+- [x] Faza 4 — instalacja ARTEX (instrukcja: [ARTEX-Instrukcja.md](./ARTEX-Instrukcja.md))
+- [x] Faza 5 — konfiguracja + pierwszy atak na Metasploitable (recon: 13 portów; exploit: **root** przez backdoor vsftpd 2.3.4 → port 6200)
 - [ ] Faza 6 — Suricata (opcja)
+- [ ] Faza 6b — OpenVAS / Greenbone: skaner podatności (CVE/CVSS) na Metasploitable; po Suricacie, żeby sprawdzić też detekcję głośnego skanu (opcja)
+- [ ] Faza 6c — OWASP ZAP: testy warstwy webowej (DVWA/Mutillidae na Metasploitable); active scan → detekcja ruchu HTTP w Suricacie/Wazuhu (opcja)
 - [ ] Faza 7 — TheHive (opcja)
 - [ ] Faza 8 — VECTR + raport pokrycia (opcja)
 - [ ] Faza 9 — Blue Team Agentic AI: autonomiczny analityk SOC (rozszerzenie, po rdzeniu)

@@ -107,14 +107,14 @@ Na serwerze skopiuj archiwum do swojego katalogu i przejmij na własność (inac
 `scp` zwróci „Permission denied" — plik należy do root):
 
 ```bash
-sudo cp /root/wazuh-install-files.tar /home/grzegorz/
-sudo chown grzegorz:grzegorz /home/grzegorz/wazuh-install-files.tar
+sudo cp /root/wazuh-install-files.tar /home/labadmin/
+sudo chown labadmin:labadmin /home/labadmin/wazuh-install-files.tar
 ```
 
 Na hoście Windows pobierz plik do siebie:
 
 ```powershell
-scp grzegorz@<WAZUH_IP>:/home/grzegorz/wazuh-install-files.tar C:\Projekty\SecOpsLab\backup\
+scp labadmin@<WAZUH_IP>:/home/labadmin/wazuh-install-files.tar C:\Projekty\SecOpsLab\backup\
 ```
 
 Sprawdź, że dotarł (i co zawiera), zanim przejdziesz dalej:
@@ -137,7 +137,7 @@ w repo.**
 ### 3c. Usuń kopie z serwera (dopiero gdy backup u Ciebie jest potwierdzony)
 
 ```bash
-sudo shred -u /home/grzegorz/wazuh-install-files.tar
+sudo shred -u /home/labadmin/wazuh-install-files.tar
 sudo shred -u /root/wazuh-install-files.tar
 ```
 `shred -u` nadpisuje plik losowymi danymi i usuwa (bez możliwości odzyskania).
@@ -162,7 +162,7 @@ Log instalacji może zawierać wrażliwe dane → `shred`. Sam skrypt instalacyj
 
 > **Pułapki:**
 > - `scp` → „Permission denied" lub „No such file or directory": archiwum jest
->   w `/root` i należy do root. Rozwiązanie: `sudo cp` do `/home/grzegorz` +
+>   w `/root` i należy do root. Rozwiązanie: `sudo cp` do `/home/labadmin` +
 >   `chown` (krok 3a).
 > - **Nigdy** nie rób `shred` archiwum, zanim nie potwierdzisz kopii na hoście —
 >   inaczej bezpowrotnie tracisz hasła i klucz CA.

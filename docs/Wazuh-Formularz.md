@@ -111,6 +111,6 @@ Legenda: `—` jeszcze nie wypełnione, `TODO` do zrobienia.
 
 | # | Pole | Wartość |
 |---|---|---|
-| 1 | Adresy i nazwy | serwer `wazuh-srv` / `192.168.180.142`; agenty: `lab-linux` (k3s worker), `lab-win` (Windows 11); grupy: `linux`, `windows` |
+| 1 | Adresy i nazwy | serwer `wazuh-srv` / `192.168.180.142`; agenty: `lab-linux` (k3s-master), `lab-win` (Windows 11); grupy: `linux`, `windows` |
 | 2 | Gdzie są sekrety | menedżer haseł (`admin`, `wazuh-wui`); kopia archiwum `wazuh-install-files.tar` z `root-ca.key` w `backup\` na hoście |
 | 3 | Co było trudne | Sieć: maszyny były w różnych/mostkowanych sieciach i się nie widziały. Rozwiązanie — wszystkie labowe VM na NAT (VMnet8) |

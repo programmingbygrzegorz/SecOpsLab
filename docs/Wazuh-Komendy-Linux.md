@@ -24,9 +24,9 @@ Sekrety po instalacji (archiwum trzymane poza serwerem, potem skasowane z hosta)
 
 ```bash
 sudo tar -O -xf /root/wazuh-install-files.tar wazuh-install-files/wazuh-passwords.txt  # podgląd haseł
-sudo cp /root/wazuh-install-files.tar /home/grzegorz/        # kopia do katalogu usera
-sudo chown grzegorz:grzegorz /home/grzegorz/wazuh-install-files.tar
-sudo shred -u /home/grzegorz/wazuh-install-files.tar         # bezpieczne skasowanie (nadpisanie)
+sudo cp /root/wazuh-install-files.tar /home/labadmin/        # kopia do katalogu usera
+sudo chown labadmin:labadmin /home/labadmin/wazuh-install-files.tar
+sudo shred -u /home/labadmin/wazuh-install-files.tar         # bezpieczne skasowanie (nadpisanie)
 sudo shred -u /root/wazuh-install-files.tar
 sudo shred -u /var/log/wazuh-install.log
 sudo rm /root/wazuh-install.sh

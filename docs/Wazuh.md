@@ -12,8 +12,8 @@ Rolę Wazuha w całości projektu opisuje [README](../README.md).
 
 | Parametr | Wartość |
 |---|---|
-| Wersja managera | `TODO` (`wazuh-control info`) |
-| Host serwera | `grzegorz@wazuh-srv` |
+| Wersja managera | `4.14.11` (all-in-one; `wazuh-control info`) |
+| Host serwera | `labadmin@wazuh-srv` |
 | Adres serwera `<WAZUH_IP>` | `192.168.180.142` (ens33, NAT/VMnet8) |
 | Sieć | `192.168.180.0/24` (NAT) |
 | Ścieżka instalacji | all-in-one (`wazuh-install.sh -a`) |
@@ -24,7 +24,7 @@ Rolę Wazuha w całości projektu opisuje [README](../README.md).
 | Rola | Maszyna | System | Nazwa agenta | Grupa |
 |---|---|---|---|---|
 | Manager | Wazuh VM | Linux | — | — |
-| Agent Linux | k3s worker | `TODO` | `lab-linux` | `linux` |
+| Agent Linux | k3s-master | `4.14.11` | `lab-linux` | `linux` |
 | Agent Windows | Windows 11 | Windows 11 Pro | `lab-win` | `windows` |
 
 ---
@@ -42,7 +42,7 @@ awarie enrollment.
 - [x] R — hasło rejestracji (`authd.pass`) i grupy `linux`, `windows`
 - [x] Weryfikacja serwera (formularz 3.2)
 - [x] F — zapora: porty 22, 443, 1514, 1515 (55000/9200 zamknięte)
-- [x] L — agent Linux `lab-linux` na k3s workerze
+- [x] L — agent Linux `lab-linux` na węźle k3s-master
 - [x] W — agent Windows `lab-win` na Windows 11
 - [x] K — oba agenty Active (`001 lab-linux`, `002 lab-win`)
 - [x] T — zdarzenia testowe i alerty (5710 na lab-linux, 60122 na lab-win)

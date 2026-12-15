@@ -6,3 +6,9 @@ backup/
 authd.pass
 *.key
 *.pem
+
+# Prywatne notatki/komendy z adresami labu — tylko lokalnie
+*.local.md
+
+# Napisy/transkrypcje z kursów (materiały szkoleniowe, nie do repo)
+*.vtt

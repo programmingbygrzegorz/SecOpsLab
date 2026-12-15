@@ -16,43 +16,50 @@ dozwolonym zakresie adresów laboratoryjnych.
 
 | Zespół | Narzędzia | Rola |
 |---|---|---|
-| Red Team | Kali Linux, Nmap, Metasploit | symuluje napastnika na wskazanym celu |
+| Red Team | **ARTEX** (autonomiczny napastnik AI na lokalnej Ollamie), Nmap, Metasploit; Kali opcjonalnie | symuluje napastnika na wskazanym celu |
 | Blue Team | Wazuh, Suricata, Sysmon | zbiera logi, wykrywa aktywność, klasyfikuje alerty |
 | Purple Team + AI | Python, Ollama + LLM, RAG | porównuje działania Red z detekcjami Blue, wskazuje luki |
 
-Przepływ: człowiek wybiera scenariusz i zakres → Red Team testuje → czujniki
+Rolę napastnika pełni **ARTEX** — agent AI sterowany lokalnym modelem (Ollama
+`qwen3:14b` na GPU hosta). Kali Linux jest tylko opcjonalnym dodatkiem do ręcznego
+ataku „dla porównania z AI". Szczegóły: [docs/Purple-ARTEX.md](./docs/Purple-ARTEX.md).
+
+Przepływ: człowiek wybiera scenariusz i zakres → Red Team (ARTEX) testuje → czujniki
 zbierają telemetrię → AI zestawia działania z alertami → raport rekomenduje
 usprawnienia obrony.
 
 ## Maszyny
 
-| VM / rola | vCPU | RAM | Dysk |
-|---|---|---|---|
-| Kali Linux — Red Team | 4 | 6 GB | 60 GB |
-| Metasploitable 2 — cel | 1 | 1 GB | 20 GB |
-| Ubuntu Wazuh — SIEM | 4 | 10 GB | 120 GB |
-| Ubuntu Suricata — NIDS | 2 | 4 GB | 40 GB |
-| Windows Server — AD | 2 | 4 GB | 60 GB |
-| Windows 11 — endpoint | 4 | 6 GB | 80 GB |
-| Ubuntu Security AI (opcja) | 6 | 16 GB | 100 GB |
+| VM / rola | vCPU | RAM | Dysk | Status |
+|---|---|---|---|---|
+| Ubuntu ARTEX — Red Team (napastnik AI, Docker) | 4 | 6 GB | 60 GB | ✅ działa |
+| Metasploitable 2 — cel | 1 | 1 GB | 20 GB | ✅ działa |
+| Ubuntu Wazuh — SIEM | 4 | 10 GB | 120 GB | ✅ działa |
+| Windows Server 2025 — AD (`DC01`) | 2 | 4 GB | 60 GB | ✅ działa |
+| Windows 11 — endpoint (`lab-win`) | 4 | 6 GB | 80 GB | ✅ działa |
+| Ubuntu Suricata — NIDS | 2 | 4 GB | 40 GB | ⏳ planowane (Faza 6) |
+| OpenVAS / Greenbone — skaner podatności | 4 | 8 GB | 40 GB | ⏳ planowane (Faza 6b) |
+| Kali Linux — Red Team (opcjonalnie) | 4 | 6 GB | 60 GB | ⏳ opcjonalnie |
+| Ubuntu Security AI — automatyzacja SOC | 6 | 16 GB | 100 GB | ⏳ planowane |
 
 ## Sieć — izolacja stref
 
-| VMnet | Podsieć | Przeznaczenie |
-|---|---|---|
-| VMnet2 (host-only, bez adaptera hosta) | 10.77.10.0/24 | Kali + Metasploitable, bez NAT/DHCP |
-| VMnet3 (host-only) | 10.77.20.0/24 | monitoring i SIEM |
-| VMnet4 (host-only) | 10.77.30.0/24 | AD, Windows endpoint, testowa domena |
-| VMnet5 (host-only) | 10.77.40.0/24 | usługi integracyjne i API AI |
+Faktyczna topologia (uproszczona względem pierwotnego planu VMnet2–5): **dwa
+segmenty**.
 
-Na starcie segmenty bez routingu między sobą. Metasploitable **nigdy** na bridged
-ani NAT.
+| Segment | Podsieć | Przeznaczenie |
+|---|---|---|
+| **VMnet8 (NAT)** — zarządzanie / AI | `192.168.180.0/24` | host+Ollama `.1`, Wazuh `.142`, ARTEX `.50`, `DC01` `.10`, k3s-worker `.52`; `lab-win` z DHCP |
+| **host-only (izolowany)** — atak | `192.168.16.0/24` | Metasploitable `.128`, druga karta ARTEX-a `.129`; **bez NAT/bramy/Internetu** |
+
+Segment ataku nie ma routingu do sieci domowej ani Internetu. Metasploitable
+**nigdy** na bridged ani NAT — tylko w izolowanym segmencie `192.168.16.0/24`.
 
 ## Plan wdrożenia
 
 | Etap | Zakres | Kryterium ukończenia |
 |---|---|---|
-| I. Fundament | VMware, VMnet2, Kali, Metasploitable, snapshoty | ping i Nmap w wydzielonej sieci, brak wyjścia do LAN/Internetu |
+| I. Fundament | VMware, segment ataku host-only, Metasploitable, snapshoty | ping i Nmap w wydzielonej sieci, brak wyjścia do LAN/Internetu |
 | II. Blue Team | Wazuh, agenty, Sysmon, reguły, Suricata | alert z kontrolowanego testu widoczny w SIEM |
 | III. AI asystent | lokalny LLM na GPU, API, analiza logów | AI tworzy spójny raport z materiału z labu |
 | IV. Purple Team | scenariusze MITRE ATT&CK, pomiar detekcji | raport: kroki, alerty, luki, działania naprawcze |
