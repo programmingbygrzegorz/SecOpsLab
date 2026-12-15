@@ -67,15 +67,15 @@ Segment ataku nie ma routingu do sieci domowej ani Internetu. Metasploitable
 
 ## Dokumentacja robocza
 
-- [docs/Wazuh-Podstawy.md](./docs/Wazuh-Podstawy.md) — **Wazuh od zera**: architektura, komponenty, modele wdrożenia i pojęcia (EPS, eventy, shardy) z diagramami.
-- [docs/Wazuh-Instrukcja.md](./docs/Wazuh-Instrukcja.md) — **instrukcja krok po kroku**: jak postawić Wazuha i agentów, każde polecenie opisane dla początkującego.
-- [docs/Wazuh.md](./docs/Wazuh.md) — dziennik wdrożenia i ćwiczeń z Wazuh (Blue Team): **Sesja 1** (środowisko, agenty, enrollment) i **Sesja 2** (agentless, syslog, dekodery, reguły, FIM, PowerShell 4104).
-- [docs/Wazuh-Komendy-Linux.md](./docs/Wazuh-Komendy-Linux.md) — **ściąga poleceń Linux** z ćwiczeń Wazuh: instalacja, weryfikacja, enrollment, zapora, agentless, syslog, dekodery, diagnostyka (`tcpdump`, `wazuh-logtest`, `ufw`, `agent-auth`).
+- [docs/Wazuh/Wazuh-Podstawy.md](./docs/Wazuh/Wazuh-Podstawy.md) — **Wazuh od zera**: architektura, komponenty, modele wdrożenia i pojęcia (EPS, eventy, shardy) z diagramami.
+- [docs/Wazuh/Wazuh-Instrukcja.md](./docs/Wazuh/Wazuh-Instrukcja.md) — **instrukcja krok po kroku**: jak postawić Wazuha i agentów, każde polecenie opisane dla początkującego.
+- [docs/Wazuh/Wazuh.md](./docs/Wazuh/Wazuh.md) — dziennik wdrożenia i ćwiczeń z Wazuh (Blue Team): **Sesja 1** (środowisko, agenty, enrollment) i **Sesja 2** (agentless, syslog, dekodery, reguły, FIM, PowerShell 4104).
+- [docs/Wazuh/Wazuh-Komendy-Linux.md](./docs/Wazuh/Wazuh-Komendy-Linux.md) — **ściąga poleceń Linux** z ćwiczeń Wazuh: instalacja, weryfikacja, enrollment, zapora, agentless, syslog, dekodery, diagnostyka (`tcpdump`, `wazuh-logtest`, `ufw`, `agent-auth`).
 - [docs/Purple-ARTEX.md](./docs/Purple-ARTEX.md) — **roadmapa Purple Team**: autonomiczny atak AI (ARTEX + lokalna Ollama/GPU) na izolowany cel, detekcja w Wazuh/Suricata, reagowanie (TheHive) i raport pokrycia (VECTR / MITRE ATT&CK). Architektura mini-SOC, bezpieczniki, szacunki czasu.
 - [docs/ARTEX-Instrukcja.md](./docs/ARTEX-Instrukcja.md) — **instalacja ARTEX krok po kroku** (Faza 4–5): warunki wstępne, `.env` (podłączenie lokalnej Ollamy `qwen3:14b`), build Docker Compose, setup token, konsola przez tunel SSH, zakres ataku i bezpieczniki.
 - [docs/AI-Automation-Plan.md](./docs/AI-Automation-Plan.md) — **plan techniczny AI Security Automation** (RAG + Agentic AI + n8n): analityk SOC na lokalnym LLM analizuje alerty Wazuh, korzysta z bazy wiedzy (Qdrant/RAG) i automatyzuje raporty. Architektura, adresacja sieci, szkielet Docker Compose, integracja Wazuh API, plan wdrożenia etapami.
-- [docs/Wazuh-Formularz.md](./docs/Wazuh-Formularz.md) — formularze ćwiczenia Sesji 1 (3.1–3.6).
-- [docs/Wazuh-materialy/](./docs/Wazuh-materialy/) — materiały do ćwiczeń (własne opracowanie na bazie szkolenia): karta ćwiczeń Sesji 2.
+- [docs/Wazuh/Wazuh-Formularz.md](./docs/Wazuh/Wazuh-Formularz.md) — formularze ćwiczenia Sesji 1 (3.1–3.6).
+- [docs/Wazuh/materialy/](./docs/Wazuh/materialy/) — materiały do ćwiczeń (własne opracowanie na bazie szkolenia): karta ćwiczeń Sesji 2.
 - [docs/AD-Instrukcja.md](./docs/AD-Instrukcja.md) — **Active Directory krok po kroku**: instalacja Windows Server 2025, awans na kontroler domeny `lab.secops.net.pl`, weryfikacja — każdy wybór opisany dla początkującego.
 - [docs/osint/narzedzia-osint.md](./docs/osint/narzedzia-osint.md) — **narzędzia OSINT** (biały wywiad): Shodan, crt.sh, DNSDumpster, HIBP, WhatsMyName i inne, z zasadami prawnymi i przykładowym przebiegiem rekonesansu.
 - [docs/osint/narzedzia-pentest.md](./docs/osint/narzedzia-pentest.md) — **narzędzia pentesterskie i rekonesansu**: wyszukiwarki urządzeń, fuzzing webowy (Burp, ffuf, feroxbuster), skanery podatności, exploity — notatki ze szkolenia.

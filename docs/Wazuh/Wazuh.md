@@ -1,7 +1,7 @@
 # Wazuh — dziennik pracy
 
 Dokumentacja wdrożenia i ćwiczeń z Wazuh w laboratorium SecOpsLab.
-Rolę Wazuha w całości projektu opisuje [README](../README.md).
+Rolę Wazuha w całości projektu opisuje [README](../../README.md).
 
 > Dokument żywy — uzupełniamy go w trakcie kolejnych ćwiczeń. Pola `<...>` i `TODO`
 > wypełniamy rzeczywistymi wartościami z labu.

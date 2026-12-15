@@ -4,7 +4,7 @@ Ten dokument tłumaczy od zera, **czym jest Wazuh i jak działa** — tak, żeby
 zrozumiała to osoba, która nie miała z nim wcześniej do czynienia. Diagramy
 poniżej renderują się bezpośrednio na GitHubie.
 
-Kontekst projektu: [README](../README.md) · dziennik wdrożenia: [Wazuh.md](./Wazuh.md).
+Kontekst projektu: [README](../../README.md) · dziennik wdrożenia: [Wazuh.md](./Wazuh.md).
 
 ---
 

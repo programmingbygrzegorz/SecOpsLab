@@ -18,7 +18,7 @@ Zamyka Etap IV planu (Purple Team) z [README](../README.md): symulujemy realny,
 automatyczny atak i mierzymy, **ile obrona faktycznie wykrywa**. Efekt końcowy to
 mini-SOC i raport pokrycia detekcji — mocny materiał do portfolio Blue Team.
 
-Pętla (jak hardeningowa pętla SCA z [Wazuh.md](./Wazuh.md), tylko dla detekcji):
+Pętla (jak hardeningowa pętla SCA z [Wazuh.md](./Wazuh/Wazuh.md), tylko dla detekcji):
 
 ```
 ARTEX atakuje techniką (MITRE ATT&CK)  ->  Wazuh/Suricata łapie albo nie

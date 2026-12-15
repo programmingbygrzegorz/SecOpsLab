@@ -4,7 +4,7 @@ Runbook dla początkującego: jak postawić **kontroler domeny** w VMware i awan
 serwer na DC. Każde polecenie i wybór opisane — tak, żeby ktoś robiący to pierwszy
 raz wiedział **co** robi i **dlaczego**.
 
-Powiązane: [README](../README.md) · dziennik Wazuh [docs/Wazuh.md](./Wazuh.md).
+Powiązane: [README](../README.md) · dziennik Wazuh [docs/Wazuh.md](./Wazuh/Wazuh.md).
 
 ---
 
