@@ -912,6 +912,54 @@ skonfigurowany wg CIS"; Compliance = „które zdarzenia odnoszą się do regula
 
 ---
 
+### Bonus — własna reguła podnosząca wagę backdoora (tuning Blue Team)
+
+**Problem:** wszystkie alerty Suricaty idą przez jedną generyczną regułę Wazucha `86601`
+(level 3) — backdoor (root-shell!) ma ten sam priorytet co ping. **Cel:** własna reguła
+wykrywająca sygnaturę backdoora (`sid 2013188`) i nadająca level 12.
+
+Reguła dopisana do `local_rules.xml` (wiele bloków `<group>` w pliku jest OK):
+```xml
+<group name="suricata,local,">
+  <rule id="100700" level="12">
+    <if_sid>86601</if_sid>
+    <field name="alert.signature_id">^2013188$</field>
+    <description>Suricata: EXPLOIT backdoor vsftpd 2.3.4 wykryty (sid 2013188, root-shell)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>exploit,backdoor,attack,</group>
+  </rule>
+</group>
+```
+Mechanizm: `<if_sid>86601</if_sid>` = reguła-dziecko odpala się, gdy zadziała 86601, a
+`<field>` zawęża do sygnatury 2013188 → nadpisuje level 3 swoim 12. `sid 2013188` pochodzi
+z reguły ET Open „ET EXPLOIT VSFTPD Backdoor User Login Smiley" (zakres SID 2 000 000–2 099 999
+= Emerging Threats; <1 mln = Snort; >3 mln = własne). `^...$` = dokładne dopasowanie.
+
+Walidacja i wdrożenie (ważne: `wazuh-analysisd -t` tylko **testuje składnię**, nie przeładowuje
+— reguły ładują się do pamięci dopiero przy **restarcie** managera):
+```bash
+sudo /var/ossec/bin/wazuh-analysisd -t        # test składni (INFO o rule tree ≠ błąd)
+sudo systemctl restart wazuh-manager          # dopiero to ładuje regułę
+```
+
+**Pułapka (kluczowa) — dwie nazwy pola.** Pierwsza wersja z `data.alert.signature_id` NIE
+łapała (alert dalej level 3). `wazuh-logtest` ujawnił, że na etapie reguł pole nazywa się
+**`alert.signature_id`** (bez prefiksu `data.`). Prefiks `data.` jest dodawany dopiero w
+**zaindeksowanym** alercie — stąd DQL w panelu używa `data.alert.signature_id`, a **reguła**
+musi używać `alert.signature_id`. Diagnoza bez zgadywania:
+```bash
+echo '{"event_type":"alert","alert":{"signature_id":2013188,"signature":"..."}}' | sudo /var/ossec/bin/wazuh-logtest
+# Phase 2 pokazuje realne nazwy pól (alert.signature_id: '2013188')
+```
+
+**Wynik (przed/po, ten sam atak):** `86601`/level 3 → **`100700`/level 12**. Backdoor
+wypromowany z szumu do alertu wysokiej wagi.
+
+![Bonus — logtest ujawnia nazwę pola alert.signature_id](./screeny/sesja3/bonus-logtest-pole-signature.png)
+![Bonus — reguła 100700 nadaje level 12 (przed/po)](./screeny/sesja3/bonus-regula-100700-level12.png)
+
+---
+
 ## Formularze
 
 Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
