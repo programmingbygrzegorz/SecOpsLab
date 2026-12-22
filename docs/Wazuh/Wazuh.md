@@ -511,8 +511,8 @@ uprawnieniami, zabezpieczone API, zapora wpuszczająca tylko konieczne, sprawdza
 - [x] Ćw.3 — `run_as: true` (już włączone) + mapowanie API `soc-ro-map → readonly` + rola `kibana_user`
 - [x] Ćw.4 — DLS/FLS: `team-win-ro` + `analityk-win` (widzi tylko `lab-win`, bez `agent.ip`)
 - [x] Ćw.5 — zabezpieczenie rejestracji agentów (`authd.pass`) — **zrobione wcześniej**
-- [ ] Ćw.6 — grupy agentów + `agent.conf` + `merged.mg`
-- [ ] Ćw.7 — monitoring + powiadomienia Slack
+- [x] Ćw.6 — grupy agentów + `agent.conf` + `merged.mg`: `team-win` (lab-win+DC01), `sensors` (artex)
+- [x] Ćw.7 — monitoring + powiadomienia: ntfy.sh (Custom webhook) + monitor `wysokie-alerty` (rule.level≥10)
 - [ ] Ćw.8 — API (token bearer) + Dev Tools
 - [ ] Ćw.9 — zapora (nftables/ufw)
 - [ ] Ćw.10 — SELinux/AppArmor + backup + zgodność
@@ -642,6 +642,90 @@ z lekcji Ćw.3 — bez `kibana_user` byłoby „Something went wrong").
 **Blok A (Ćw.1–4) ukończony (22.12.2026):** przegląd kont, konto read-only
 `soc-analityk` (indekser + API Wazucha `readonly` + `kibana_user`), DLS/FLS dla
 `analityk-win`. Dowody: Discover + `curl` 403.
+
+### Ćw.6 — grupy agentów, `agent.conf`, `merged.mg`
+
+**Koncepcja.** Zamiast konfigurować każdego agenta osobno (jego `ossec.conf`), tworzysz
+**grupę**, wrzucasz konfigurację **raz** do `agent.conf` grupy, a manager scala ją do
+pliku **`merged.mg`** i **sam rozsyła** do wszystkich członków po porcie 1514. Dodanie
+kolejnego agenta = automatycznie ta sama konfiguracja.
+
+**Gdzie leży `merged.mg`:**
+- manager (nadawca): `/var/ossec/etc/shared/<grupa>/merged.mg` (generuje `wazuh-remoted`),
+- agent Linux (odbiorca): `/var/ossec/etc/shared/merged.mg`,
+- agent Windows: `C:\Program Files (x86)\ossec-agent\shared\merged.mg`.
+Agent co ~10 min porównuje hash; przy różnicy pobiera nowy plik i stosuje bez restartu.
+Agent w wielu grupach dostaje **połączony** `merged.mg` (katalog `multigroups`).
+
+**Co zrobiliśmy (dwie grupy, dwa różne configi):**
+- **`team-win`** → `lab-win (002)` + `DC01 (003)`; `agent.conf` z etykietą
+  `group=team-win`. Pokazuje **jeden config → wielu agentów**.
+- **`sensors`** → `artex (004)`; `agent.conf` z `group=sensors` + `rola=suricata-nids`.
+  Pokazuje **różnicowanie per grupa**.
+
+Komendy (manager): `agent_groups -a -g <grupa> -q` (utwórz),
+`agent_groups -a -i <id> -g <grupa> -q` (przypisz), `agent_groups -l -g <grupa>` (lista).
+Plik grupy: `/var/ossec/etc/shared/<grupa>/agent.conf` (właściciel `wazuh:wazuh`, `660`).
+
+**Weryfikacja end-to-end:** po restarcie agenta artex (wymuszenie pobrania `merged.mg`)
+i drobnym triggerze (nieudane SSH `wazuhtest@localhost` → reguła 5710) w Discover alerty
+niosą etykiety: `DC01 → agent.labels.group: team-win`, `artex → agent.labels.group:
+sensors` + `agent.labels.rola: suricata-nids`. ✔
+
+> Etykieta `agent.labels.group` to „produkcyjna" wersja DLS z Ćw.4 — teraz agent sam
+> stempluje alerty przynależnością do zespołu. `eve.json` artexa zostaje na razie lokalnie
+> (nie ruszamy żywego potoku Fazy 6); centralizacja `eve.json` przez `agent.conf` to
+> osobny, ostrożny krok na później.
+
+![Ćw.6 — merged.mg grupy team-win](./screeny/sesja3/cw6-merged-mg-team-win.png)
+![Ćw.6 — merged.mg grupy sensors](./screeny/sesja3/cw6-merged-mg-sensors.png)
+![Ćw.6 — etykiety w alertach (team-win, sensors)](./screeny/sesja3/cw6-etykiety-w-alertach.png)
+
+### Ćw.7 — proaktywny monitoring + powiadomienia (ntfy.sh)
+
+**Koncepcja.** Zamiast klikać w dashboard, OpenSearch Alerting **sam** obserwuje indeks
+alertów (monitor uruchamiany co 1 min), a gdy spełni się **warunek**, odpala **akcję**
+(webhook do komunikatora). Próg chroni przed „alert fatigue".
+
+**Kanał powiadomień — ntfy.sh (darmowy, bez konta):**
+- temat (topic) = fragment URL `https://ntfy.sh/<topic>`, działa jak hasło (kto zna URL,
+  ten czyta i może wysyłać) — w produkcji daj długą losową końcówkę,
+- subskrypcja: apka ntfy na telefonie albo otwarta karta przeglądarki,
+- test z serwera: `curl -d "tekst" ntfy.sh/<topic>`.
+- W Wazuhu: **Notifications → Channels → Create channel → Custom webhook**,
+  Method `POST`, URL `https://ntfy.sh/<topic>`, nagłówki: `Content-Type: text/plain`,
+  `Title: Wazuh - SecOpsLab`, `Priority: high` (ntfy czyta te nagłówki).
+
+**Monitor (`wysokie-alerty`)** — **Alerting → Create monitor**:
+- Per query monitor, **Extraction query editor** (pole „Time field" w Visual editor nie
+  wczytywało się — pułapka; w trybie extraction czas podajemy w JSON):
+  ```json
+  { "size": 0, "query": { "bool": { "filter": [
+    { "range": { "timestamp": { "gte": "now-1m", "lte": "now" } } },
+    { "range": { "rule.level": { "gte": 10 } } }
+  ] } } }
+  ```
+- harmonogram: co 1 minutę; indeks `wazuh-alerts-*`,
+- **Trigger** `wysokie-alerty-trigger`, warunek `ctx.results[0].hits.total.value > 0`,
+- **Action**: kanał `ntfy-alerty`, szablon Mustache (`{{ctx.monitor.name}}` itd.).
+
+**Test end-to-end (pełny łańcuch Purple Team):** brute-force SSH na artex (8–10 nieudanych
+logowań `bad*@localhost`) → Wazuh reguła **5712 „sshd: brute force"** (**level 10**,
+MITRE T1110) z etykietami `group: sensors` → filebeat → indeks → monitor łapie w ≤1 min →
+**powiadomienie na ntfy**. ✔
+
+> **Pułapka diagnostyczna:** `Errors: 0` przy braku powiadomienia **nie** znaczy „brak
+> akcji" — akcja była podpięta poprawnie. Dowód: „Send test message" na poziomie akcji
+> dochodził. Pierwsze pudło było chwilowe (timing/zapis); po `Update` monitora kolejny
+> brute-force dał powiadomienie od razu. Lekcja: weryfikować tor akcją „Send test message",
+> nie zgadywać z `Errors`.
+
+![Ćw.7 — kanał Custom webhook ntfy](./screeny/sesja3/cw7-kanal-ntfy-webhook.png)
+![Ćw.7 — powiadomienie ntfy na telefonie](./screeny/sesja3/cw7-ntfy-powiadomienie-telefon.png)
+![Ćw.7 — zapytanie monitora (extraction query)](./screeny/sesja3/cw7-monitor-query-json.png)
+![Ćw.7 — trigger + akcja z kanałem ntfy-alerty](./screeny/sesja3/cw7-trigger-akcja-kanal.png)
+![Ćw.7 — alert odpalony (Alerting → Alerts)](./screeny/sesja3/cw7-alert-odpalony.png)
+![Ćw.7 — powiadomienia ntfy end-to-end (z licznikiem alertów)](./screeny/sesja3/cw7-ntfy-alerty-end-to-end.png)
 
 ---
 
