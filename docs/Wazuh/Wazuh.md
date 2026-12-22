@@ -515,7 +515,7 @@ uprawnieniami, zabezpieczone API, zapora wpuszczająca tylko konieczne, sprawdza
 - [x] Ćw.7 — monitoring + powiadomienia: ntfy.sh (Custom webhook) + monitor `wysokie-alerty` (rule.level≥10)
 - [x] Ćw.8 — API (token Bearer) + Dev Tools: JWT, konsola API, timeout tokenu 900→3600, przegląd `api.yaml`
 - [x] Ćw.9 — zapora (ufw): zawężenie 22/443/1514:1515 z „Anywhere" do `192.168.180.0/24` (bez lockoutu)
-- [ ] Ćw.10 — SELinux/AppArmor + backup + zgodność
+- [x] Ćw.10 — AppArmor (profil complain) + backup konfiguracji + moduł zgodności (PCI DSS)
 
 ### Ćw.1 — przegląd kont platformy
 
@@ -815,6 +815,100 @@ lockoutu (sesja admina żyła cały czas).
 > hasła, klucze/certy.
 
 ![Ćw.9 — ufw zawężone do podsieci zarządzania](./screeny/sesja3/cw9-ufw-zawezone-podsiec.png)
+
+---
+
+### Ćw.10 — izolacja procesu (AppArmor), backup i zgodność
+
+Ubuntu używa **AppArmor** (MAC), nie SELinuksa (`which getenforce sestatus` → nic). `aa-status`:
+moduł załadowany, wiele profili w enforce (m.in. `chronyd`, `rsyslogd` zamknięte), brak profilu
+dla procesów Wazucha (domyślnie — confine złożonej apki jest zaawansowany i ryzykowny).
+
+**A. Profil AppArmor dla `wazuh-logcollector` (tryb nauki = complain).** Świadomie **nie**
+robimy enforce dla całego Wazucha (manager = ~10 demonów, setki ścieżek, wysokie ryzyko awarii
+jak przy filebeacie). Zamiast tego budujemy profil dla **jednego** demona i zostawiamy w
+**complain** (loguje, nie blokuje → zero ryzyka).
+
+Czym jest `wazuh-logcollector`: „oczy" Wazucha — czyta źródła logów (pliki, journald,
+`eve.json`) i wypycha zdarzenia do managera gniazdem `/var/ossec/queue/sockets/queue`. To
+komponent Wazucha (bez agenta go nie ma); logi systemowe tworzą journald/rsyslog niezależnie.
+
+```bash
+sudo apt-get install -y apparmor-utils        # aa-complain, aa-logprof, aa-genprof
+# minimalny profil w complain:
+sudo tee /etc/apparmor.d/var.ossec.bin.wazuh-logcollector >/dev/null <<'EOF'
+include <tunables/global>
+/var/ossec/bin/wazuh-logcollector flags=(complain) {
+  include <abstractions/base>
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/var.ossec.bin.wazuh-logcollector
+sudo aa-status | grep logcollector            # widoczny w complain mode
+sudo systemctl restart wazuh-manager          # logcollector startuje pod profilem
+```
+
+**Jak AppArmor „widzi" proces.** W complain każde dotknięcie pliku spoza profilu jądro loguje
+jako `apparmor="ALLOWED"` z polem `profile="/var/ossec/bin/wazuh-logcollector"` (jądro samo
+stempluje wpis nazwą profilu — dlatego `aa-logprof` wie, do którego profilu je dopisać).
+`sudo dmesg | grep logcollector` ujawnił realne zachowanie: czyta `/var/log/dpkg.log`,
+`/var/log/journal/*/system.journal`, `active-responses.log`; pisze (`sendmsg`) do gniazda
+`queue`. W **enforce** te same linie byłyby `DENIED` → logcollector oślepłby. Dlatego profil
+**zawsze** zaczyna się od complain.
+
+**`aa-logprof`** czyta audyt i interaktywnie proponuje reguły (A=Allow, G=Glob, S=Save). Przy
+journalu z UUID → **glob** `/var/log/journal/** r,` (nie sztywny UUID, nie za szerokie
+`/var/**`). Zasada: globuj najwęziej, by łapać zmienną część.
+
+Profil po wyczyszczeniu (usunięte `owner /var/ r,` i `include <abstractions/opencl-pocl>` —
+szum z globowania/abstrakcji; `capability dac_read_search` zostaje — potrzebna do czytania
+plików roota jako user `wazuh`). **Nadal `flags=(complain)`.** Sieroty `//opencl_*` i runtime
+`//null-*` w `aa-status` to stan jądra, nieszkodliwy, znika po reboocie — plik jest źródłem prawdy.
+
+Werdykt: jako ćwiczenie — OK; jako enforce produkcyjny — niegotowe (wymaga długich testów pod
+obciążeniem). Produkcyjnie rzadko confine'uje się złożone apki jak Wazuh (koszt/ryzyko > korzyść).
+
+![Ćw.10 — AppArmor: audyt complain (ALLOWED)](./screeny/sesja3/cw10-apparmor-audit-complain.png)
+![Ćw.10 — AppArmor: profil wygenerowany przez aa-logprof](./screeny/sesja3/cw10-apparmor-profil-wygenerowany.png)
+![Ćw.10 — AppArmor: profil po wyczyszczeniu](./screeny/sesja3/cw10-apparmor-profil-wyczyszczony.png)
+
+**B. Backup konfiguracji + weryfikacja.** Lekki, celny backup kluczowych plików (nie całego
+systemu), z datą. Zawiera sekrety (`client.keys`, certy) → **zostaje na serwerze, poza repo**.
+
+```bash
+BKP=~/wazuh-backup-$(date +%F_%H%M); mkdir -p "$BKP"   # UWAGA: pusta $BKP → ścieżka zwija się do /
+sudo tar czf "$BKP/wazuh-config.tar.gz" --ignore-failed-read \
+  /var/ossec/etc/ossec.conf /var/ossec/etc/client.keys \
+  /var/ossec/etc/rules/local_rules.xml /var/ossec/etc/decoders/local_decoder.xml \
+  /var/ossec/etc/shared \
+  /etc/filebeat/filebeat.yml /etc/filebeat/certs \
+  /etc/wazuh-indexer/opensearch.yml /etc/wazuh-dashboard/opensearch_dashboards.yml
+sudo chown $USER:$USER "$BKP/wazuh-config.tar.gz"
+tar tzf "$BKP/wazuh-config.tar.gz"            # WERYFIKACJA (backup bez sprawdzenia to nie backup)
+```
+
+Spakowane: `client.keys`, wszystkie grupy w `shared/` (team-win, sensors, windows, linux,
+default+CIS), `filebeat.yml`+certy (to, co wyparowało w Fazie 6!), reguły/dekodery, konfig
+indeksera i dashboardu. `tar` usuwa wiodący `/` → ścieżki **względne** w archiwum. Odtworzenie:
+`sudo tar xzf <backup>.tar.gz -C /` (bazę `/` + względne ścieżki w archiwum = oryginalne
+miejsca), potem `restart wazuh-manager filebeat`. Bezpieczniej: najpierw rozpakować do
+pustego folderu testowego i obejrzeć. Produkcyjnie: kopia **poza** serwerem (zasada 3-2-1).
+
+**Pułapki (zaobserwowane):** (1) pusta zmienna `$BKP` (pominięty `mkdir`) → archiwum trafiło
+do `/wazuh-config.tar.gz` zamiast `~/...`; naprawa: `mkdir` + `mv`. (2) `merged.mg` w każdej
+grupie to **scalona paczka generowana przez managera** (`!<rozmiar> nazwa` = separatory plików:
+domyślny `ar.conf` + Twój `agent.conf`) — edytuje się tylko `agent.conf`, nigdy `merged.mg`.
+
+**C. Moduł zgodności (Regulatory Compliance).** Menu: `Security operations → PCI DSS` (też
+NIST 800-53, HIPAA, GDPR, TSC). Filtr `rule.pci_dss: exists` — pulpit **agreguje pola
+zgodności z reguł** (każda reguła ma `<pci_dss>`, `<nist_800_53>`, `<hipaa>`…). To **nie**
+certyfikat zgodności, tylko mapowanie wykryć na kontrole. Dla `artex` top wymagania: **11.4**
+(IDS/IPS — to nasza **Suricata z Fazy 6**), **10.2.4** (nieudane logowania — nasz **brute-force
+5712**), 10.2.5 (uwierzytelnianie/PAM), 10.6.1 (przegląd logów/anomalie), 10.2.6 (start/stop
+audytu). Zakładki: Dashboard / Controls (mapa pokrycia kontroli) / Events (surowe alerty).
+Powiązanie: SCA (`Endpoint security → Configuration Assessment`) = „czy system dobrze
+skonfigurowany wg CIS"; Compliance = „które zdarzenia odnoszą się do regulacji".
+
+![Ćw.10 — moduł zgodności PCI DSS (artex)](./screeny/sesja3/cw10-pci-dss-artex.png)
 
 ---
 
