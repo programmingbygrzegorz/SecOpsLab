@@ -513,7 +513,7 @@ uprawnieniami, zabezpieczone API, zapora wpuszczająca tylko konieczne, sprawdza
 - [x] Ćw.5 — zabezpieczenie rejestracji agentów (`authd.pass`) — **zrobione wcześniej**
 - [x] Ćw.6 — grupy agentów + `agent.conf` + `merged.mg`: `team-win` (lab-win+DC01), `sensors` (artex)
 - [x] Ćw.7 — monitoring + powiadomienia: ntfy.sh (Custom webhook) + monitor `wysokie-alerty` (rule.level≥10)
-- [ ] Ćw.8 — API (token bearer) + Dev Tools
+- [x] Ćw.8 — API (token Bearer) + Dev Tools: JWT, konsola API, timeout tokenu 900→3600, przegląd `api.yaml`
 - [ ] Ćw.9 — zapora (nftables/ufw)
 - [ ] Ćw.10 — SELinux/AppArmor + backup + zgodność
 
@@ -726,6 +726,55 @@ MITRE T1110) z etykietami `group: sensors` → filebeat → indeks → monitor �
 ![Ćw.7 — trigger + akcja z kanałem ntfy-alerty](./screeny/sesja3/cw7-trigger-akcja-kanal.png)
 ![Ćw.7 — alert odpalony (Alerting → Alerts)](./screeny/sesja3/cw7-alert-odpalony.png)
 ![Ćw.7 — powiadomienia ntfy end-to-end (z licznikiem alertów)](./screeny/sesja3/cw7-ntfy-alerty-end-to-end.png)
+
+### Ćw.8 — API Wazucha (token Bearer) + Dev Tools
+
+**Koncepcja.** Wazuh ma REST API na porcie **55000** (osobny od indeksera 9200).
+Uwierzytelnienie: hasło leci **raz** po token **JWT** (ważny czasowo), potem każde żądanie
+niesie nagłówek `Authorization: Bearer <token>`. API lokalnie (`127.0.0.1:55000`) — port
+zamknięty zaporą z zewnątrz.
+
+**Część A — token przez CLI** (na serwerze; hasło użytkownika `wazuh` podawane
+interaktywnie, `curl -u wazuh` bez hasła):
+```bash
+TOKEN=$(curl -s -k -u wazuh -X POST "https://127.0.0.1:55000/security/user/authenticate?raw=true")
+echo "${TOKEN:0:40}..."                                   # eyJhbGci... (JWT)
+curl -s -k -X GET "https://127.0.0.1:55000/agents?pretty=true&limit=3&select=id,name,status" \
+  -H "Authorization: Bearer $TOKEN"                        # error:0, lista agentów
+```
+
+**Część B — Dev Tools** (Server management → Dev Tools, konsola **API Wazucha**, nie
+OpenSearch): dashboard sam obsługuje token.
+```
+GET /agents?select=id,name,ip,status     # wszystkich 5 agentów; limit=N stronicuje, total_affected_items mówi ile jest
+GET /manager/info                        # wersja/info managera
+GET /manager/status                      # stan usług Wazucha
+```
+
+**Część C — utwardzenie API** (w Dev Tools):
+```
+GET /security/config                     # auth_token_exp_timeout: 900 (15 min), rbac_mode: white
+PUT /security/config
+{ "auth_token_exp_timeout": 3600 }       # zmiana czasu życia tokenu
+```
+- `rbac_mode: white` = **whitelist** (domyślnie zabronione, dostęp tylko wprost nadany) —
+  bezpieczny tryb RBAC.
+- Zmiana `auth_token_exp_timeout` unieważnia istniejące tokeny (trzeba pobrać nowy).
+
+**Przegląd `api.yaml`** (`/var/ossec/api/configuration/api.yaml`): plik to goły szablon —
+wszystko zakomentowane, czyli **wartości domyślne**. Blok „Access parameters":
+`max_login_attempts: 50`, `block_time: 300`, `max_request_per_minute: 300`.
+
+> **Wniosek bezpieczeństwa (świadoma odmowa wykonania karty 1:1):** karta Securitum każe
+> **podnieść** limity (100 / 500) — ale to **osłabia** ochronę (łatwiejszy brute-force i DoS
+> na API). Domyślne 50/300/300 to już rozsądny hardening, a port 55000 jest zamknięty
+> zaporą. Dlatego **limitów nie podnosimy** — zostawienie domyślnych jest lepszą decyzją
+> niż ślepe wykonanie instrukcji. (Analogicznie: krótszy `auth_token_exp_timeout` = bezpieczniej;
+> 3600 zrobiono zgodnie z kartą, ale dla ostrego hardeningu dałoby się mniej, np. 300.)
+
+![Ćw.8 — token JWT przez CLI + GET /agents](./screeny/sesja3/cw8-token-jwt-cli.png)
+![Ćw.8 — Dev Tools: wszyscy agenci przez API](./screeny/sesja3/cw8-devtools-agenci.png)
+![Ćw.8 — timeout tokenu zmieniony na 3600](./screeny/sesja3/cw8-token-timeout-3600.png)
 
 ---
 
