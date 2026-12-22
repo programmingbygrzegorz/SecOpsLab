@@ -487,6 +487,164 @@ dodatkowych GPO/ustawień rejestru).
 
 ---
 
+## Sesja 3 — hardening platformy: RBAC, API, zapora, SELinux, backup
+
+Ćwiczenie Securitum (Część III): zabezpieczanie **samego Wazucha** — tożsamości,
+uprawnienia, API, zapora, izolacja procesu i backup. Karta ćwiczeń:
+[sesja3/Wazuh-Cwiczenia-Sesja3.md](./sesja3/Wazuh-Cwiczenia-Sesja3.md).
+
+Cel: **minimalizacja powierzchni ataku i zero trust** — konta imienne z minimalnymi
+uprawnieniami, zabezpieczone API, zapora wpuszczająca tylko konieczne, sprawdzalny backup.
+
+> **Dwa niezależne systemy uprawnień (fundament całej sesji):**
+> 1. **Indexer management → Security** — dostęp do **danych** (alerty w indeksie
+>    OpenSearch): internal users, roles, DLS/FLS, tenants.
+> 2. **Server management → Security** — dostęp do **API/appki Wazucha** (agenci,
+>    reguły, konfiguracja): users, roles (`administrator`, `readonly`…), policies,
+>    role mapping. To **osobny** świat — konto musi mieć wpis w **obu**, żeby i
+>    widzieć dane, i obsłużyć appkę.
+
+### Postęp
+
+- [x] Ćw.1 — przegląd kont platformy (7 domyślnych internal users)
+- [x] Ćw.2 — konto imienne analityka SOC (read-only): `soc-analityk` + rola `soc-ro`
+- [x] Ćw.3 — `run_as: true` (już włączone) + mapowanie API `soc-ro-map → readonly` + rola `kibana_user`
+- [x] Ćw.4 — DLS/FLS: `team-win-ro` + `analityk-win` (widzi tylko `lab-win`, bez `agent.ip`)
+- [x] Ćw.5 — zabezpieczenie rejestracji agentów (`authd.pass`) — **zrobione wcześniej**
+- [ ] Ćw.6 — grupy agentów + `agent.conf` + `merged.mg`
+- [ ] Ćw.7 — monitoring + powiadomienia Slack
+- [ ] Ćw.8 — API (token bearer) + Dev Tools
+- [ ] Ćw.9 — zapora (nftables/ufw)
+- [ ] Ćw.10 — SELinux/AppArmor + backup + zgodność
+
+### Ćw.1 — przegląd kont platformy
+
+**Indexer management → Security → Internal users** pokazał **7 domyślnych kont
+technicznych**: `admin` (super-admin indeksera), `kibanaserver` (dashboard→indekser),
+`kibanaro`, `logstash`, `readall`, `snapshotrestore` (backupy indeksu), `anomalyadmin`
+(plugin Anomaly Detection). Żadne nie jest imienne.
+
+**Wniosek/zasada:** `admin` zostaje awaryjny (nie usuwamy — usunięcie psuje platformę),
+a do codziennej pracy robimy konto imienne z minimalnymi uprawnieniami (Ćw.2).
+
+![Ćw.1 — domyślne internal users](./screeny/sesja3/cw1-internal-users.png)
+
+### Ćw.2 — konto imienne analityka SOC (read-only)
+
+Utworzone w **Indexer management → Security**:
+- **Internal user:** `soc-analityk` (hasło w menedżerze haseł, nie w repo).
+- **Rola `soc-ro`:** cluster `cluster_composite_ops`; index `wazuh-alerts-*` + `wazuh-*`
+  → `read`; tenant `global_tenant` → Read only.
+- **Role mapping:** `soc-analityk` → `soc-ro` (po **Users**, nie backend roles —
+  backend roles są dla AD/LDAP/SSO).
+
+![Ćw.2 — rola soc-ro (read na wazuh-*)](./screeny/sesja3/cw2-rola-soc-ro.png)
+![Ćw.2 — mapowanie soc-analityk → soc-ro](./screeny/sesja3/cw2-mapped-users.png)
+
+**Pułapka 1 — plugin Wazucha przechwytuje wszystkie strony.** Po zalogowaniu
+`soc-analityk` **każdy** ekran dashboardu (Overview, Discover, Dev Tools) wyrzucał
+„Something went wrong". Przyczyna: przy `run_as: true` appka próbuje wejść do **API
+Wazucha** jako zalogowany user, a `soc-analityk` nie miał **żadnej roli API** →
+błąd. To nie wina roli indeksera — to brak mapowania po stronie API (naprawiane w Ćw.3).
+
+![Ćw.2 — pułapka: Something went wrong (brak roli API)](./screeny/sesja3/cw2-pulapka-something-went-wrong.png)
+
+**Pułapka 2 — „There aren't any options" w Discover.** Wzorce indeksów (`wazuh-alerts-*`
+jako saved object) siedzą w **tenancie admina**, a konto ma tylko `global_tenant` →
+nie widzi wzorca. Nie błąd roli; do czystego dowodu odczytu lepiej użyć `curl`/API,
+bo Dev Tools też blokuje plugin. Docelowo: udostępnić wzorzec w `global_tenant`.
+
+![Ćw.2 — pułapka: brak data source w Discover](./screeny/sesja3/cw2-pulapka-brak-data-source.png)
+
+### Ćw.3 — `run_as: true` + mapowanie roli API Wazucha
+
+**`run_as` już było włączone** w `/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml`
+(aktywny blok hosta: `url https://127.0.0.1`, `port 55000`, `username wazuh-wui`,
+`run_as: true`) — **bez edycji pliku i bez restartu dashboardu**. Kopia: `~/wazuh.yml.bak`
++ snapshot VM.
+
+Znaczenie `run_as`: bez niego dashboard woła API zawsze jako `wazuh-wui` (admin) —
+każdy zalogowany miałby pełne API. Z `run_as: true` API działa **w kontekście
+zalogowanego użytkownika**, a jego uprawnienia wyznacza **role mapping** po stronie
+Server management → Security.
+
+**Mapowanie (Server management → Security → Roles mapping):** `soc-ro-map` →
+rola **`readonly`** (ID 2; same `*_read_*`: agents, rules, decoders, sca, syscheck,
+syscollector, cluster, mitre) dla użytkownika `soc-analityk`. Efekt docelowy:
+analityk widzi pulpit Wazucha, ale nic nie zmienia.
+
+![Ćw.3 — role API Wazucha (readonly = ID 2)](./screeny/sesja3/cw3-role-api-wazuch.png)
+![Ćw.3 — role mapping soc-ro-map → readonly](./screeny/sesja3/cw3-role-mapping.png)
+
+**Pułapka 3 — brak dostępu do `.kibana` (`kibana_user`).** Po mapowaniu `readonly`
+appka **dalej** wyrzucała „Something went wrong", ale szczegóły pokazały prawdziwy
+powód: `no permissions for [indices:data/read/search] ... User [name=soc-analityk,
+backend_roles=[], requestedTenant=null]`. To **nie** błąd API — to indekser: appka
+przy starcie czyta indeks **`.kibana`** (zapisane obiekty: wzorce, konfiguracja)
+**poza** mechanizmem tenantów (`requestedTenant=null`), a `soc-ro` daje tylko `wazuh-*`
++ tenant. **Naprawa:** dołożyć kontu wbudowaną rolę **`kibana_user`** (Indexer
+management → Security → Roles → `kibana_user` → Mapped users → dodać `soc-analityk`).
+`kibana_user` daje dostęp do `.kibana*` (obsługa dashboardu), **nie** daje zapisu do
+`wazuh-alerts` — dane bezpieczeństwa zostają tylko do odczytu.
+
+**Wynik:** `soc-analityk` loguje się, widzi alerty (627 trafień w Discover) i appkę
+Wazucha w trybie odczytu; nie może modyfikować danych bezpieczeństwa. ✔
+
+![Ćw.3 — pułapka: no permissions for .kibana](./screeny/sesja3/cw3-pulapka-no-permissions.png)
+![Ćw.3 — soc-analityk czyta alerty (Discover OK)](./screeny/sesja3/cw3-soc-analityk-discover-ok.png)
+
+**Weryfikacja read-only wprost na indekserze (curl, z pominięciem dashboardu).**
+Dev Tools dla tak okrojonego konta zwracał 404 na wszystko (proxy konsoli niedostępne —
+to nie test uprawnień). Czysty dowód dał `curl` z serwera (`-u soc-analityk` bez hasła →
+curl pyta interaktywnie, hasło nie trafia do historii):
+- odczyt: `curl -sk -u soc-analityk 'https://127.0.0.1:9200/wazuh-alerts-*/_count'`
+  → `{"count":48013,...}` ✔
+- zapis: `curl -sk -u soc-analityk -X PUT 'https://127.0.0.1:9200/test-zapis/_doc/1' -d '{"x":1}'`
+  → `status:403`, `security_exception: no permissions for [indices:data/write/index]` ✔
+
+![Ćw.3 — dowód read-only: count OK, PUT 403](./screeny/sesja3/cw3-readonly-curl-proof.png)
+
+### Ćw.4 — DLS i FLS (segmentacja „team-only" + ukrycie pola)
+
+**Cel:** pokazać ograniczenie **widoczności** po stronie indeksera:
+- **DLS (Document Level Security)** — które **wiersze/alerty** widać (filtr dokumentów),
+- **FLS (Field Level Security)** — które **pola** widać (ukrycie np. adresów IP).
+
+Scenariusz: analityk „Team Windows" widzi **tylko** alerty z `lab-win` i **bez** pola
+`agent.ip`.
+
+**Rola `team-win-ro`** (Indexer management → Security → Roles):
+- cluster `cluster_composite_ops`; index `wazuh-alerts-*` + `wazuh-*` → `read`;
+  tenant `global_tenant` → Read only.
+- **DLS** (pole „Document level security"):
+  ```json
+  { "bool": { "must": { "match": { "agent.name": "lab-win" } } } }
+  ```
+- **FLS**: tryb **Exclude**, pole `agent.ip`. (Zasada: nie wykluczać pola, którego
+  używa DLS — tu DLS działa na `agent.name`, FLS ukrywa `agent.ip`, więc OK.)
+
+**Konto `analityk-win`** zmapowane na **`team-win-ro`** + **`kibana_user`** (od razu,
+z lekcji Ćw.3 — bez `kibana_user` byłoby „Something went wrong").
+
+**Weryfikacja (Discover jako `analityk-win`):**
+- **DLS:** wszystkie trafienia to `agent.name: lab-win`; `agent.name: lab-linux`
+  w pasku wyszukiwania → **0 hits** (konto fizycznie nie widzi innych agentów).
+- **FLS:** w rozwiniętych dokumentach **brak pola `agent.ip`**.
+
+> Pole użyte w DLS (`agent.name`) **musi być w alercie** — dlatego użyto istniejącego
+> `agent.name`, a nie etykiety. W produkcji częściej filtruje się po
+> `agent.labels.group` (etykieta nadawana w grupie przez `agent.conf` — łączy się z
+> Ćw.6); samo przypisanie agenta do grupy nie wystarcza, alert musi **nieść** etykietę.
+
+![Ćw.4 — rola team-win-ro (DLS+FLS)](./screeny/sesja3/cw4-rola-team-win-ro.png)
+![Ćw.4 — Discover: tylko lab-win, bez agent.ip](./screeny/sesja3/cw4-dls-fls-tylko-lab-win.png)
+
+**Blok A (Ćw.1–4) ukończony (22.12.2026):** przegląd kont, konto read-only
+`soc-analityk` (indekser + API Wazucha `readonly` + `kibana_user`), DLS/FLS dla
+`analityk-win`. Dowody: Discover + `curl` 403.
+
+---
+
 ## Formularze
 
 Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
