@@ -15,3 +15,12 @@ authd.pass
 
 # Materiały szkoleniowe CompTIA — prawa autorskie, tylko lokalnie
 docs/Coptia Security Plus/
+
+# Projekt strony Astro (SecOpsLab) — trzymany poza tym repo
+astro.config.mjs
+package.json
+package-lock.json
+/public/
+/src/
+/.github/
+szablon-wpisu-lab.md
