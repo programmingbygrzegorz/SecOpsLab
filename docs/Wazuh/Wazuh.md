@@ -514,7 +514,7 @@ uprawnieniami, zabezpieczone API, zapora wpuszczająca tylko konieczne, sprawdza
 - [x] Ćw.6 — grupy agentów + `agent.conf` + `merged.mg`: `team-win` (lab-win+DC01), `sensors` (artex)
 - [x] Ćw.7 — monitoring + powiadomienia: ntfy.sh (Custom webhook) + monitor `wysokie-alerty` (rule.level≥10)
 - [x] Ćw.8 — API (token Bearer) + Dev Tools: JWT, konsola API, timeout tokenu 900→3600, przegląd `api.yaml`
-- [ ] Ćw.9 — zapora (nftables/ufw)
+- [x] Ćw.9 — zapora (ufw): zawężenie 22/443/1514:1515 z „Anywhere" do `192.168.180.0/24` (bez lockoutu)
 - [ ] Ćw.10 — SELinux/AppArmor + backup + zgodność
 
 ### Ćw.1 — przegląd kont platformy
@@ -775,6 +775,46 @@ wszystko zakomentowane, czyli **wartości domyślne**. Blok „Access parameters
 ![Ćw.8 — token JWT przez CLI + GET /agents](./screeny/sesja3/cw8-token-jwt-cli.png)
 ![Ćw.8 — Dev Tools: wszyscy agenci przez API](./screeny/sesja3/cw8-devtools-agenci.png)
 ![Ćw.8 — timeout tokenu zmieniony na 3600](./screeny/sesja3/cw8-token-timeout-3600.png)
+
+### Ćw.9 — zapora (ufw)
+
+**Stan wyjściowy** (ufw z Sesji 1): `Status: active`, **Default: deny (incoming)** —
+fundament hardeningu. Otwarte: `22/tcp`, `443/tcp`, `1514:1515/tcp` z „Anywhere" oraz
+`514/tcp` już zawężone do `192.168.180.0/24`. Porty **55000 (API)** i **9200 (indekser)**
+nieotwarte = niedostępne z zewnątrz. Backend ufw = nftables (lo accept,
+established/related accept, invalid drop, ICMP).
+
+**Hardening — least exposure.** Cały legalny ruch (admin po SSH, dashboard, agenci,
+enrollment) przychodzi z sieci zarządzania `192.168.180.0/24`, więc zawężamy tam trzy
+reguły „Anywhere" (jak już było z 514).
+
+**Weryfikacja źródła PRZED zmianą (anty-lockout).** Kluczowe: zapora filtruje po adresie,
+który **widzi serwer**. `ss -tn state established` pokazał, że SSH admina przychodzi z
+`192.168.180.1` (host/VMnet8) — **w** podsieci, nie `127.0.0.1`. Agenci (`.10/.50/.51/.143`)
+też w podsieci. Czyli zawężenie bezpieczne. (Mit „łączę się z localhosta" obalony faktami.)
+
+**Bezpieczna procedura ufw** (dla każdego portu: najpierw dodaj zawężoną, przetestuj NOWYM
+SSH, potem skasuj szeroką; reguła `established,related` chroni bieżącą sesję):
+```bash
+sudo ufw allow from 192.168.180.0/24 to any port 22 proto tcp
+# TEST: nowe `ssh grzegorz@192.168.180.142` musi wejść
+sudo ufw delete allow 22/tcp
+sudo ufw allow from 192.168.180.0/24 to any port 443 proto tcp
+sudo ufw delete allow 443/tcp
+sudo ufw allow from 192.168.180.0/24 to any port 1514:1515 proto tcp
+sudo ufw delete allow 1514:1515/tcp
+sudo ufw status verbose
+```
+
+**Wynik:** wszystkie 4 porty (22/443/514/1514:1515) → `192.168.180.0/24`; zniknęły wpisy
+„Anywhere" i „Anywhere (v6)" (nowe reguły są IPv4-only → domknięta ekspozycja IPv6). Bez
+lockoutu (sesja admina żyła cały czas).
+
+> **Uwaga dot. repo:** prywatne IP `192.168.x.x` (RFC 1918) są OK w publicznym repo — nie
+> identyfikują nikogo. Poza repo trzymamy prawdziwe domeny, publiczne IP, dane osobowe,
+> hasła, klucze/certy.
+
+![Ćw.9 — ufw zawężone do podsieci zarządzania](./screeny/sesja3/cw9-ufw-zawezone-podsiec.png)
 
 ---
 
