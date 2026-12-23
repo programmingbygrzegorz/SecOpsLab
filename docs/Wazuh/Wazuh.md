@@ -958,6 +958,57 @@ wypromowany z szumu do alertu wysokiej wagi.
 ![Bonus — logtest ujawnia nazwę pola alert.signature_id](./screeny/sesja3/bonus-logtest-pole-signature.png)
 ![Bonus — reguła 100700 nadaje level 12 (przed/po)](./screeny/sesja3/bonus-regula-100700-level12.png)
 
+### Bonus 2 — reguła na fałszywego roota (UID=0) zbudowana pełną metodą
+
+**Cel:** wykryć utworzenie konta z **UID=0** (drugi root = klasyczna persystencja atakującego)
+i nadać level krytyczny. Ćwiczenie pokazuje **pełną metodę budowy reguły od zera**.
+
+**Krok 1 — obserwacja zdarzenia.** Na artexie `sudo useradd -m wazuh-test-1`; linia w
+`/var/log/auth.log`: `useradd[...]: new user: name=wazuh-test-1, UID=1001, GID=1001, ...`.
+
+**Krok 2 — poznanie pól (logtest).** Linię przepuszczono przez silnik:
+```bash
+echo 'Dec 22 16:04:13 artex useradd[163176]: new user: name=wazuh-test-1, UID=1001, GID=1001, home=/home/wazuh-test-1, shell=/bin/sh, from=/dev/pts/1' | sudo /var/ossec/bin/wazuh-logtest
+```
+- **Phase 2** (pola dla reguły, bez `data.`): `dstuser`, `uid`, `gid`, `home`.
+- **Phase 3**: wbudowana reguła **5902** „New user added" (level 8, MITRE T1136, mapowania
+  PCI/HIPAA/NIST) **już łapie** każde dodanie użytkownika. Więc nie powielamy tego — robimy
+  regułę na **groźny podtyp**: nowy user z UID=0.
+
+**Krok 3 — reguła** (dopisana do `local_rules.xml`):
+```xml
+<group name="syslog,local,">
+  <rule id="100710" level="14">
+    <if_sid>5902</if_sid>
+    <field name="uid">^0$</field>
+    <description>KRYTYCZNE: utworzono uzytkownika z UID=0 (falszywy root - persystencja!)</description>
+    <mitre><id>T1136</id></mitre>
+    <group>adduser,privilege_escalation,attack,</group>
+  </rule>
+</group>
+```
+Wzorzec jak przy 100700: `<if_sid>5902</if_sid>` (dziecko reguły „nowy user") + `<field name="uid">^0$</field>`
+(zawężenie do UID dokładnie 0) → nadpisuje level 8 swoim 14.
+
+**Krok 4 — walidacja.** `wazuh-logtest` kompiluje ruleset **na świeżo**, więc logikę sprawdza
+się **bez restartu** managera:
+```bash
+echo 'Dec 22 16:30:00 artex useradd[99999]: new user: name=fake-root, UID=0, GID=0, home=/home/fake-root, shell=/bin/bash, from=/dev/pts/1' | sudo /var/ossec/bin/wazuh-logtest
+# Phase 3: id 100710, level 14  → logika OK
+sudo /var/ossec/bin/wazuh-analysisd -t && sudo systemctl restart wazuh-manager   # załadowanie do żywego silnika
+```
+
+**Krok 5 — test na żywo.** `sudo useradd -o -u 0 -M fake-root` na artexie (`-o` = pozwól na
+zduplikowany UID, `-u 0` = UID roota) → reguła 100710 strzeliła, level 14. `grep ':0:' /etc/passwd`
+pokazał wtedy **dwie** linie z UID=0 (root + fake-root) — dowód drugiego roota.
+
+**Pułapka (ta sama co przy 100700):** nazwę pola (`uid`) wzięto z **logtestu** (Phase 2), nie
+z panelu — reguły używają nazw bez prefiksu `data.`. Dzięki temu zadziałała za pierwszym razem.
+
+**Sprzątanie (IT Hygiene):** konta testowe usunięto — `userdel -r wazuh-test-1`; fałszywy root
+wymaga `userdel -f fake-root` (zwykły `userdel` odmawia: UID=0 współdzieli procesy z rootem, w tym
+PID 1, więc jest widziany jako „w użyciu"). Kontrola: `grep ':0:' /etc/passwd` → tylko `root`.
+
 ---
 
 ## Formularze
