@@ -1011,6 +1011,20 @@ PID 1, więc jest widziany jako „w użyciu"). Kontrola: `grep ':0:' /etc/passw
 
 ---
 
+## Sesja 4 — endpoint security: telemetria, FIM, SCA, IT hygiene
+
+Karta i mapowanie na lab: [sesja4/](./sesja4/) ([README](./sesja4/README.md),
+[karta](./sesja4/Wazuh-Cwiczenia-Sesja4.md)). Hosty: **wazuh-srv** (manager),
+**artex** = `lab-ubuntu` (realna VM, auditd/whodata OK), **lab-win**/**DC01** =
+`lab-win11` (po Linuksie). `lab-linux`/k3s pomijamy (kontener bez auditd).
+
+Kolejność: rdzeń Linux (P, A, C, D1-2, E2-3, F1-2) najpierw, Windows (B, D5, E4) osobno.
+Postęp i wyniki uzupełniamy poniżej w trakcie pracy (jak Sesje 1–3).
+
+<!-- etapy P–G dopisujemy w miarę wykonywania -->
+
+---
+
 ## Formularze
 
 Wypełniane osobno: [docs/Wazuh-Formularz.md](./Wazuh-Formularz.md) (3.1–3.6).
