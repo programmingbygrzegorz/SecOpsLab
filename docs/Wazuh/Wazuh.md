@@ -1021,7 +1021,160 @@ Karta i mapowanie na lab: [sesja4/](./sesja4/) ([README](./sesja4/README.md),
 Kolejność: rdzeń Linux (P, A, C, D1-2, E2-3, F1-2) najpierw, Windows (B, D5, E4) osobno.
 Postęp i wyniki uzupełniamy poniżej w trakcie pracy (jak Sesje 1–3).
 
-<!-- etapy P–G dopisujemy w miarę wykonywania -->
+### Postęp
+
+- [x] P — paczka `materialy.zip` na managerze (`/root/materialy-4/`) i artexie (`~/materialy-4/`) + funkcje pomocnicze
+- [x] A — 4 grupy (`linux`/`linux-ext`, `windows`/`windows-ext`), `agent.conf`, reguły, dekoder YARA, lista CDB, Active Response
+- [ ] B — Windows: Sysmon, PowerShell 4104, polityka audytu *(po Linuksie)*
+- [x] C — Linux (artex): auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
+- [x] D — FIM realtime z diff + whodata (test na `/etc/sudoers.d`), wykluczenia
+- [ ] E — SCA: wynik CIS, własna polityka YAML, hardening, ponowny skan
+- [ ] F — narzędzie z listy CDB: wykrycie → kwarantanna → usunięcie
+- [ ] G — tuning: pomiar → zmiana → pomiar
+- [x] **Tuning w trakcie:** wyciszenie `sdbinst` (Windows) i churnu `runc` w `/tmp` (Linux)
+
+### Etap P — paczka i funkcje pomocnicze
+
+Paczkę `materialy.zip` (skrypty, reguły, dekodery, profile) rozpakowaliśmy **poza repo**
+(prawa autorskie): na managerze do `/root/materialy-4/`, na artexie do `~/materialy-4/`.
+Funkcje pomocnicze (`pomocnicze.sh`) wczytuje się przez `source` — **per sesja powłoki**
+(nowy terminal = trzeba `source` ponownie; stąd `agenty` nie działało w świeżym SSH —
+zamiennik: `sudo /var/ossec/bin/agent_control -l`).
+
+### Etap A — fundament na managerze (grupy, reguły, dekoder, CDB, Active Response)
+
+Cały etap A to konfiguracja **managera** (wazuh-srv). Pliki Securitum kopiowaliśmy do
+`/var/ossec/`, z zasadą: **nasze dotychczasowe reguły zostają nietknięte.**
+
+**Grupy i profile** — 4 grupy, każda z `agent.conf` w `/var/ossec/etc/shared/<grupa>/`:
+`linux` + `linux-ext` (bazowy + rozszerzony), `windows` + `windows-ext`. Manager scala
+profile agenta w `merged.mg` i rozsyła (artex pobiera `linux` + `linux-ext`).
+
+**Reguły i dekoder — w OSOBNYCH plikach** (nie dopisując do `local_rules.xml`):
+- `/var/ossec/etc/rules/lab_s4_rules.xml`,
+- `/var/ossec/etc/decoders/lab_s4_decoder.xml` (dekoder YARA).
+
+Katalogi `etc/rules/` i `etc/decoders/` auto-ładują **wszystkie** pliki `.xml`, więc
+osobny plik ładuje się obok naszego `local_rules.xml` — i nic nie nadpisuje naszych reguł
+z Sesji 1–3 (100500 PowerShell, 100700 backdoor, 100710 fake-root…).
+
+> **Pułapka — kolizja ID 100500.** Paczka miała własną regułę `100500` (Windows Defender),
+> a u nas `100500` to już PowerShell 4104. Naprawa: `sed` zmienił regułę z paczki na
+> `100502`. `wazuh-analysisd -t` potwierdził czysto (tylko linia INFO o progu drzewa reguł).
+
+**Lista CDB (zakazane narzędzia)** — `/var/ossec/etc/lists/narzedzia-zakazane`, zarejestrowana
+w `<ruleset>` w `ossec.conf`. **Active Response** — blok w `ossec.conf`: `white_list`
+(`192.168.180.142`, `192.168.180.1`), komendy `kwarantanna` i `yara_linux`, powiązania
+AR (`firewall-drop` dla 5712/5763, `kwarantanna` dla 100110, `yara_linux` dla 100300/100301).
+
+Kopie przed zmianami: `local_rules.xml.bak-s4`, `ossec.conf.bak-s4`. artex dopięty do grup
+→ `default, sensors, linux, linux-ext`.
+
+### Etap C — telemetria na artexie (auditd + skrypty AR + YARA)
+
+Etap C to konfiguracja **agenta** (artex). Manager rozdaje profile, ale **zależności i
+skrypty wgrywa się na agenta** (nie pobierają się same — kwestia zaufania do źródła).
+
+**C1 — instalacja i wdrożenie:**
+```bash
+sudo apt-get install -y auditd audispd-plugins yara jq
+sudo cp ~/materialy-4/linux/wazuh.rules /etc/audit/rules.d/wazuh.rules
+sudo augenrules --load && sudo systemctl enable --now auditd
+sudo mkdir -p /opt/yara-rules && sudo cp ~/materialy-4/linux/lab.yar /opt/yara-rules/lab.yar
+sudo cp ~/materialy-4/linux/kwarantanna ~/materialy-4/linux/yara.sh /var/ossec/active-response/bin/
+sudo chown root:wazuh /var/ossec/active-response/bin/{kwarantanna,yara.sh}
+sudo chmod 750 /var/ossec/active-response/bin/{kwarantanna,yara.sh}
+sudo systemctl restart wazuh-agent
+```
+
+Weryfikacja (`auditctl -l`) pokazała reguły z **dwóch** źródeł:
+- `-k audit-wazuh-*` → **nasze** reguły z `wazuh.rules` (zasilają `audit.log` → logcollector),
+- `-k wazuh_fim` → watche założone **automatycznie przez whodata** (patrz etap D).
+
+> **Pułapka — komunikat „Old style watch rules are slower".** To **info o wydajności**
+> (watche `-w` są wolniejsze niż reguły syscall `-a`), nie błąd. Reguły ładują się poprawnie.
+
+**C2 — test audytu.** Wywołane na artexie zdarzenia dotarły jako alerty:
+```bash
+sudo cat /etc/shadow > /dev/null   # → reguła 80784 (Read access /etc/shadow)
+sudo id                            # → reguła 80792 (Command jako root)
+```
+Potwierdzone na managerze (alerty `80784`, `80792` od agenta `artex`, poziom 3). Łańcuch
+**auditd → agent → manager → alert** działa.
+
+> **Pułapka — brak `pkexec`.** Na Ubuntu 26.04 `pkexec` nie jest zainstalowany, więc watch
+> `-w /usr/bin/pkexec -p x` nie ma czego złapać — test eskalacji przez pkexec pomijamy
+> (albo `apt install pkexec`, jeśli potrzebny).
+
+### Etap D — FIM realtime + diff + whodata
+
+Profil `linux-ext` ma blok `<syscheck>` z `realtime="yes"`, `report_changes="yes"`
+(diff) i — dla `/etc/sudoers.d`,`/etc/ssh` — `whodata="yes"`. **whodata nie jest osobnym
+modułem:** to tryb FIM (Syscheck), który podpina się pod **kernel audit** (przez netlink,
+na żywo — **nie czyta** pliku `audit.log`) i dokleja „kto/jakim procesem" do zmiany pliku.
+Agent sam zakłada pod to reguły audytu z kluczem `wazuh_fim`.
+
+> **Dlaczego nasz `wazuh.rules` pomija `/etc/sudoers.d`:** whodata i tak zakłada tam watch
+> `wazuh_fim`. Dwa watche na jedną ścieżkę gryzą się (zdarzenie dostaje jeden klucz,
+> whodata „milknie"). Dlatego audyt i whodata mają **rozłączne** ścieżki.
+
+**Test** (na artexie):
+```bash
+echo '# lab-test audyt D' | sudo tee /etc/sudoers.d/lab-test        # added
+echo '# druga linia zmiany' | sudo tee -a /etc/sudoers.d/lab-test   # modified (+diff)
+sudo rm /etc/sudoers.d/lab-test                                     # deleted
+```
+
+**Wynik:** 3 zdarzenia na `/etc/sudoers.d/lab-test` od agenta `artex`, każde jako nasza
+reguła **100130 (poziom 12)** „Zmiana uprawnień sudo", tryb **`realtime`** (nie `scheduled`!),
+z `syscheck.audit.effective_user.name` (**kto**), `syscheck.audit.process.name` (**czym**,
+`tee`) i `syscheck.diff` (**co** — dodane linie). To różnica S4 vs zwykły FIM: od „plik się
+zmienił" do „**grzegorz** zmienił sudo **teraz**, przez `tee`".
+
+![Ćw.D — FIM realtime + whodata: reguła 100130, poziom 12, agent artex](./screeny/sesja4/cwD-fim-whodata-100130-L12.png)
+
+### Tuning (szum → cisza, bez utraty wykrywania)
+
+Dwa realne przypadki fałszywych alarmów — wzorzec taki sam jak w Sesji 3: **obniż/wyklucz
+to, co benigne i powtarzalne, ale zostaw wykrywanie prawdziwego zagrożenia.**
+
+**1. `sdbinst.exe` (Windows) — zalewał telefon (ntfy).** Reguła wbudowana `92058`
+„Application Compatibility Database launched" (poziom 12, MITRE T1546.011 Application
+Shimming) odpalała się **co godzinę** z zaplanowanego zadania Windows (lab-win :23, DC01 :29)
+— ~48 powiadomień/dobę. Fix: reguła `100720` w `local_rules.xml` obniża poziom **tylko**
+dla `sdbinst` z zaufanego `System32`:
+```xml
+<rule id="100720" level="2">
+  <if_sid>92058</if_sid>
+  <field name="win.eventdata.image" type="pcre2">(?i)\\System32\\sdbinst\.exe$</field>
+  <description>Application Compatibility DB (sdbinst z System32, zaplanowane) - wyciszone [lab]</description>
+</rule>
+```
+`sdbinst` z **innej** ścieżki (typowy trop ataku) dalej daje poziom 12.
+
+> **Pułapka — nazwa pola bez prefiksu `data.`** (jak w Sesji 3): w **regule** pole to
+> `win.eventdata.image`, choć w indeksie/`jq`/DQL jest `data.win.eventdata.image`.
+
+**2. Churn `runc` w `/tmp` (Linux) — 5 800 zdarzeń FIM.** Silnik kontenerów (`runc`)
+kopiuje się do `/tmp/runc-processNNNN` i od razu kasuje — przy każdym starcie kontenera.
+Nasz realtime FIM na `/tmp` + reguła `100301` (skan YARA na każdym nowym pliku) łapał
+**każdy** z nich → zalew alertów + tysiące zbędnych skanów YARA (plik znika, zanim YARA
+go przeskanuje).
+
+![Tuning — zanim: 5 800 zdarzeń FIM z churnu runc w /tmp](./screeny/sesja4/tuning-runc-flood-5800.png)
+
+Fix: wykluczenie w profilu `linux-ext` (`agent.conf`), **wewnątrz** `<syscheck>`, obok
+istniejących `<ignore>`:
+```xml
+<ignore type="sregex">^/tmp/runc-process</ignore>
+```
+Reszta `/tmp` dalej monitorowana (malware w `/tmp/zlosliwy.sh` → nadal łapany). Walidacja
+profilu: `sudo /var/ossec/bin/verify-agent-conf` (**OK**), restart agenta → churn ustał
+(ostatnie `runc-process` o 08:53 UTC, potem cisza).
+
+> **Pułapka — czas UTC vs lokalny.** `alerts.json` zapisuje czas w **UTC**, a dashboard
+> pokazuje **lokalny** (UTC+1). 08:53 UTC = 09:53 lokalnie — łatwo się pomylić przy
+> weryfikacji „czy nowe zdarzenia jeszcze lecą".
 
 ---
 

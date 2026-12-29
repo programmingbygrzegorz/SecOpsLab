@@ -39,11 +39,14 @@ Kolejność (najpierw rdzeń na Linuksie — artex gotowy, ~2–3 h; Windows oso
 
 ## Zakres (skrót)
 
-- [ ] P — paczka na hostach + funkcje pomocnicze + sprawdzenie agentów
-- [ ] A — 4 grupy (linux/windows + linux-ext/windows-ext), agent.conf, reguły, dekoder YARA, lista CDB, Active Response
+- [x] P — paczka na hostach + funkcje pomocnicze + sprawdzenie agentów
+- [x] A — 4 grupy (linux/windows + linux-ext/windows-ext), agent.conf, reguły, dekoder YARA, lista CDB, Active Response
 - [ ] B — Windows: Sysmon, PowerShell 4104, polityka audytu, testy *(po Linuksie)*
-- [ ] C — Linux: auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
-- [ ] D — FIM realtime z diff + whodata, wykluczenia, rejestr Windows
+- [x] C — Linux: auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
+- [x] D — FIM realtime z diff + whodata, wykluczenia *(rejestr Windows — w bloku B)*
 - [ ] E — SCA: wynik CIS, własna polityka YAML, hardening, ponowny skan
 - [ ] F — narzędzie z listy CDB: wykrycie → kwarantanna → IT Hygiene → usunięcie
 - [ ] G — tuning: pomiar → zmiana → pomiar → tabela
+
+Zrobione udokumentowane w dzienniku: [../Wazuh.md](../Wazuh.md) (sekcja *Sesja 4* —
+etapy P/A/C/D + tuning sdbinst i runc).
