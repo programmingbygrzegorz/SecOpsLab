@@ -1028,7 +1028,7 @@ Postęp i wyniki uzupełniamy poniżej w trakcie pracy (jak Sesje 1–3).
 - [ ] B — Windows: Sysmon, PowerShell 4104, polityka audytu *(po Linuksie)*
 - [x] C — Linux (artex): auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
 - [x] D — FIM realtime z diff + whodata (test na `/etc/sudoers.d`), wykluczenia
-- [ ] E — SCA: wynik CIS, własna polityka YAML, hardening, ponowny skan
+- [x] E — SCA: własna polityka `lab_linux_baseline.yml` + hardening (50% → 83% → **100%**)
 - [ ] F — narzędzie z listy CDB: wykrycie → kwarantanna → usunięcie
 - [ ] G — tuning: pomiar → zmiana → pomiar
 - [x] **Tuning w trakcie:** wyciszenie `sdbinst` (Windows) i churnu `runc` w `/tmp` (Linux)
@@ -1132,6 +1132,75 @@ z `syscheck.audit.effective_user.name` (**kto**), `syscheck.audit.process.name` 
 zmienił" do „**grzegorz** zmienił sudo **teraz**, przez `tee`".
 
 ![Ćw.D — FIM realtime + whodata: reguła 100130, poziom 12, agent artex](./screeny/sesja4/cwD-fim-whodata-100130-L12.png)
+
+### Etap E — SCA (Security Configuration Assessment): własna polityka + hardening
+
+**SCA** to okresowy audyt konfiguracji hosta względem **polityki** (lista checków „ma być
+tak"). Nie wykrywa ataków — ocenia **hardening** (% zgodności). Cel E: wynik „przed",
+hardening, wynik „po".
+
+**E0 — brak skanu (brama wersji).** Panel SCA dla artexa: „No scans available". Log:
+```
+sca: Loaded policy 'cis_ubuntu22-04.yml'
+sca: Skipping policy 'cis_ubuntu22-04.yml': 'Check Ubuntu version.'
+sca: scan finished. Duration: 0 seconds.
+```
+> **Nauka:** wbudowane polityki CIS mają **bramę wersji OS**. Artex to Ubuntu **26.04**,
+> a w zestawie 4.14.11 jest tylko `cis_ubuntu22-04` → pomijana. Dla nowej wersji trzeba
+> **własnej polityki** bez tej bramy.
+
+**E2 — wdrożenie własnej polityki `lab_linux_baseline.yml`** (6 checków: SSH root login,
+SSH hasło, brak netcat/socat, auditd działa, prawa `/etc/shadow`, brak xmrig/ngrok).
+Polityka to **plik grupy** + wpis w `agent.conf`. Na managerze:
+```bash
+sudo cp /root/materialy-4/manager/sca/lab_linux_baseline.yml /var/ossec/etc/shared/linux-ext/
+sudo sed -i 's/Ubuntu 24\.04/Ubuntu 26.04/g' /var/ossec/etc/shared/linux-ext/lab_linux_baseline.yml   # brama 24→26
+sudo chown wazuh:wazuh /var/ossec/etc/shared/linux-ext/lab_linux_baseline.yml
+# blok <sca><policy>etc/shared/lab_linux_baseline.yml</policy> doklejony do linux-ext/agent.conf
+sudo /var/ossec/bin/verify-agent-conf   # OK (WARNING "not found" nieszkodliwy: na agencie plik ląduje płasko z merged.mg)
+```
+
+> **Pułapka 1 — polityka też była przypięta do 24.04.** Paczkowa polityka ma
+> `requirements: f:/etc/os-release -> r:Ubuntu 24.04`. Bez zmiany na `26.04` byłaby
+> pomijana tak samo jak wbudowany CIS. Zmieniliśmy `sed`-em.
+
+> **Pułapka 2 — checki komendowe ignorowane.** Log: `Ignoring check ... 'sca.remote_commands'
+> is disabled`. Checki `c:` (uruchom komendę: `sshd -T`, `systemctl`, `stat`) są **domyślnie
+> wyłączone** — bo inaczej przejęty manager mógłby wypchnąć politykę wykonującą dowolne
+> komendy na agentach. Fix **lokalnie na agencie** (to świadoma decyzja zaufania, celowo
+> nie da się jej włączyć zdalnie z managera):
+> ```bash
+> echo "sca.remote_commands=1" | sudo tee -a /var/ossec/etc/local_internal_options.conf
+> sudo systemctl restart wazuh-agent
+> ```
+
+**Wynik „przed hardeningiem": 50%** (3/6). Zielone: auditd (90003 — postawiony w C),
+`/etc/shadow` (90004), brak koparki (90005). Czerwone: SSH root login (90000), SSH hasło
+(90001), netcat obecny (90002).
+
+![Ćw.E — SCA 50% przed hardeningiem (3 passed, 3 failed)](./screeny/sesja4/cwE-sca-50-przed-hardeningiem.png)
+
+**E3 — hardening** (użyliśmy pola `remediation` z checków FAILED). Na artexie:
+```bash
+printf 'PermitRootLogin no\nPasswordAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/00-hardening.conf
+sudo apt purge -y netcat-openbsd netcat-traditional ncat socat; sudo rm -f /usr/bin/nc
+sudo sshd -t && sudo systemctl restart ssh && sudo systemctl restart wazuh-agent
+```
+Po ponownym skanie: **83%** (90000 i 90002 zielone, 90001 wciąż czerwony).
+
+> **Pułapka 3 — drop-in cloud-init.** Check 90001 sprawdza DWIE rzeczy: efektywne
+> `passwordauthentication no` **oraz** że żaden drop-in nie mówi `yes`. Ubuntu zostawia
+> `/etc/ssh/sshd_config.d/50-cloud-init.conf` z `PasswordAuthentication yes` — nasz
+> `00-hardening.conf` wygrywa efektywnie, ale check wyłapuje zalegający plik jako ryzyko.
+> Fix: zakomentować wpis w cloud-init:
+> ```bash
+> sudo sed -i 's/^PasswordAuthentication yes/#PasswordAuthentication yes (hardening)/' /etc/ssh/sshd_config.d/50-cloud-init.conf
+> sudo sshd -t && sudo systemctl restart ssh && sudo systemctl restart wazuh-agent
+> ```
+
+**Wynik „po hardeningu": 100%** (6/6). Pełny cykl E: **50% → 83% → 100%**.
+
+![Ćw.E — SCA 100% po hardeningu (6/6)](./screeny/sesja4/cwE-sca-100-po-hardeningu.png)
 
 ### Tuning (szum → cisza, bez utraty wykrywania)
 

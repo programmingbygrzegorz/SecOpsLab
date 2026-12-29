@@ -44,7 +44,7 @@ Kolejność (najpierw rdzeń na Linuksie — artex gotowy, ~2–3 h; Windows oso
 - [ ] B — Windows: Sysmon, PowerShell 4104, polityka audytu, testy *(po Linuksie)*
 - [x] C — Linux: auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
 - [x] D — FIM realtime z diff + whodata, wykluczenia *(rejestr Windows — w bloku B)*
-- [ ] E — SCA: wynik CIS, własna polityka YAML, hardening, ponowny skan
+- [x] E — SCA: własna polityka YAML + hardening (50% → 83% → 100%)
 - [ ] F — narzędzie z listy CDB: wykrycie → kwarantanna → IT Hygiene → usunięcie
 - [ ] G — tuning: pomiar → zmiana → pomiar → tabela
 
