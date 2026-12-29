@@ -419,7 +419,7 @@ Security configuration assessment).
 is set to '14 or more character(s)'":**
 
 1. **Wykrycie:** SCA pokazał `26003` jako **Failed** (polityka haseł za słaba).
-2. **Naprawa — w AD, nie lokalnie:** `lab-win` jest w domenie `lab.secops.net.pl`,
+2. **Naprawa — w AD, nie lokalnie:** `lab-win` jest w domenie `lab.example.local`,
    więc politykę haseł wymusza się przez GPO na kontrolerze (`DC01`):
    **Default Domain Policy** → *Computer Configuration → Policies → Windows Settings
    → Security Settings → Account Policies → Password Policy* →

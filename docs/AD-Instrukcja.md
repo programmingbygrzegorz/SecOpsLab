@@ -17,11 +17,11 @@ Powiązane: [README](../README.md) · dziennik Wazuh [docs/Wazuh.md](./Wazuh/Waz
 | Pula DHCP (zajęta) | `.128 – .254` | tu łapią adresy inne maszyny (np. Wazuh `.142`) |
 | **Statyczny IP kontrolera** | **`192.168.180.10`** | **poza pulą DHCP** — DC jako serwer DNS musi mieć stały adres |
 | Nazwa serwera (hostname) | `DC01` | „Domain Controller 1" — od razu wiadomo, co to |
-| **Domena AD** | **`lab.secops.net.pl`** | poddomena — zostawia główną domenę wolną, bez split-brain (patrz niżej) |
+| **Domena AD** | **`lab.example.local`** | poddomena — zostawia główną domenę wolną, bez split-brain (patrz niżej) |
 | NetBIOS | `LAB` | krótka nazwa domeny (z pierwszego członu) |
 | Wazuh (istnieje) | `192.168.180.142` | cel logów w przyszłej integracji |
 
-> **Dlaczego poddomena `lab.secops.net.pl`, a nie `secops.net.pl`?**
+> **Dlaczego poddomena `lab.example.local`, a nie `example.local`?**
 > Gdyby domena AD nazywała się tak samo jak prawdziwa domena w internecie, maszyny
 > w labie przestałyby widzieć publiczną stronę pod tym adresem — kontroler „przejmuje"
 > tę nazwę wewnątrz sieci. To klasyczny problem **split-brain DNS**. Poddomena `lab.`
@@ -128,7 +128,7 @@ Role-based → `DC01` → zaznacz **Active Directory Domain Services** → w oki
 Żółta flaga ⚑ w Server Managerze → **„Promote this server to a domain controller"**.
 
 1. **Deployment Configuration:** **Add a new forest** (pierwszy DC = nowy las) →
-   **Root domain name:** `lab.secops.net.pl` → Next
+   **Root domain name:** `lab.example.local` → Next
 2. **Domain Controller Options:**
    - Forest / Domain functional level: **Windows Server 2025** (najwyższy)
    - ☑ **Domain Name System (DNS) server** ← **musi być zaznaczone** (DC = serwer DNS)
@@ -167,7 +167,7 @@ PowerShell **jako administrator** (`Start → powershell` → prawy klik → Run
 ```powershell
 Get-ADDomain
 ```
-Szukaj: **DNSRoot: lab.secops.net.pl**, **DomainMode: Windows2025Domain**,
+Szukaj: **DNSRoot: lab.example.local**, **DomainMode: Windows2025Domain**,
 role FSMO (PDCEmulator/RIDMaster/InfrastructureMaster) na `DC01`.
 
 ```powershell
@@ -176,11 +176,11 @@ dcdiag /q
 Test „zdrowia" DC. **`/q`** = pokaż tylko problemy. **Pusto = zdrowo.**
 
 ```powershell
-nslookup lab.secops.net.pl
+nslookup lab.example.local
 ```
 DNS powinien zwrócić **192.168.180.10** (nasz DC).
 
-![Get-ADDomain — zdrowa domena lab.secops.net.pl](./screeny/ad/ad-06-get-addomain.png)
+![Get-ADDomain — zdrowa domena lab.example.local](./screeny/ad/ad-06-get-addomain.png)
 
 ---
 
@@ -188,7 +188,7 @@ DNS powinien zwrócić **192.168.180.10** (nasz DC).
 
 Server Manager → **Tools → Active Directory Users and Computers (ADUC)**.
 
-1. Prawy klik na domenie `lab.secops.net.pl` → **New → Organizational Unit** → nazwa
+1. Prawy klik na domenie `lab.example.local` → **New → Organizational Unit** → nazwa
    **`Lab-Users`** (zostaw ✔ „Protect from accidental deletion").
 2. Prawy klik na `Lab-Users` → **New → User** → `Jan` / `Kowalski`, logon `jan.kowalski`
    → hasło (sekret) → (w labie: odznacz „must change at next logon", zaznacz „password
@@ -203,7 +203,7 @@ kontenera — pozwala na **dwie rzeczy**:
 > Uwaga: domyślne `Users` i `Computers` to **kontenery (CN)**, a nie OU — **nie da się
 > do nich podpiąć GPO**. Dlatego dobra praktyka to tworzyć własne OU i tam wkładać konta.
 
-![ADUC — OU Lab-Users w domenie lab.secops.net.pl](./screeny/ad/ad-07-ou-lab-users.png)
+![ADUC — OU Lab-Users w domenie lab.example.local](./screeny/ad/ad-07-ou-lab-users.png)
 
 ---
 
@@ -216,33 +216,33 @@ Na kliencie Windows 11 (`lab-win` / host `Jowisz`), zalogowany lokalnie.
 **Preferred DNS: `192.168.180.10`** (nasz DC). IP może zostać z DHCP.
 
 > **Dlaczego:** komputer znajduje domenę przez **rekordy SRV w DNS**. Jeśli pyta bramy
-> NAT zamiast DC, nie znajdzie `lab.secops.net.pl`.
+> NAT zamiast DC, nie znajdzie `lab.example.local`.
 
 ![Windows 11 — Preferred DNS 192.168.180.10](./screeny/ad/ad-08-win11-dns.png)
 
 ### 7b. Sprawdź widoczność domeny
-`cmd` → `nslookup lab.secops.net.pl` → powinno zwrócić **192.168.180.10**.
+`cmd` → `nslookup lab.example.local` → powinno zwrócić **192.168.180.10**.
 
 ### 7c. Dołącz do domeny
 `Start → sysdm.cpl` → zakładka **Nazwa komputera** → **Zmień…** → **Member of → Domain**:
-`lab.secops.net.pl` → OK → podaj konto **`LAB\Administrator`** + hasło.
+`lab.example.local` → OK → podaj konto **`LAB\Administrator`** + hasło.
 
 > ⚠️ Do dołączenia używasz **administratora domeny**, nie zwykłego usera — tylko admin
 > ma prawo dopisać komputer do domeny. `jan.kowalski` zaloguje się dopiero **po** restarcie.
 
-![Zmiana członkostwa — Domena lab.secops.net.pl](./screeny/ad/ad-09-win11-join-domena.png)
+![Zmiana członkostwa — Domena lab.example.local](./screeny/ad/ad-09-win11-join-domena.png)
 
-„Welcome to the lab.secops.net.pl domain" → **restart**.
+„Welcome to the lab.example.local domain" → **restart**.
 
 ### 7d. Pierwsze logowanie domenowe + weryfikacja
 Na ekranie logowania → **„Inny użytkownik"** → `LAB\jan.kowalski` + hasło. Po zalogowaniu:
 
 ```cmd
 whoami                                  REM -> lab\jan.kowalski
-systeminfo | findstr /i "Domena Domain" REM -> Domain: lab.secops.net.pl
+systeminfo | findstr /i "Domena Domain" REM -> Domain: lab.example.local
 ```
 
-![whoami: lab\jan.kowalski + Domain: lab.secops.net.pl](./screeny/ad/ad-10-whoami-domena.png)
+![whoami: lab\jan.kowalski + Domain: lab.example.local](./screeny/ad/ad-10-whoami-domena.png)
 
 > Prompt zmienia się na `C:\Users\jan.kowalski>` — Windows utworzył profil dla konta
 > **z kontrolera domeny**. To dowód, że AD działa end-to-end: kontroler → użytkownik →
@@ -403,7 +403,7 @@ GPO (Group Policy Object) = zasada grupy nakładana na wszystko w OU. Robimy kla
 ### 10a. Utwórz i podepnij GPO
 Na DC01: Server Manager → **Tools → Group Policy Management** (GPMC).
 
-1. **Forest → Domains → `lab.secops.net.pl`** → OU **`Lab-Users`**.
+1. **Forest → Domains → `lab.example.local`** → OU **`Lab-Users`**.
 2. Prawy klik na `Lab-Users` → **„Create a GPO in this domain, and Link it here…"**
 3. Nazwa: **`Lab - Blokada Panelu sterowania`** → OK.
 
