@@ -1030,8 +1030,7 @@ Postęp i wyniki uzupełniamy poniżej w trakcie pracy (jak Sesje 1–3).
 - [x] D — FIM realtime z diff + whodata (test na `/etc/sudoers.d`), wykluczenia
 - [x] E — SCA: własna polityka `lab_linux_baseline.yml` + hardening (50% → 83% → **100%**)
 - [x] F — IT hygiene: kwarantanna po nazwie (100110→kwarantanna) + skan YARA po treści (100301→108001)
-- [ ] G — tuning: pomiar → zmiana → pomiar
-- [x] **Tuning w trakcie:** wyciszenie `sdbinst` (Windows) i churnu `runc` w `/tmp` (Linux)
+- [x] G — tuning: metodyka pomiar → zmiana → pomiar (60137 Logoff w 3 iteracjach + sdbinst/runc)
 
 ### Etap P — paczka i funkcje pomocnicze
 
@@ -1364,6 +1363,56 @@ starcie). Po restarcie na JOWISZ i DC01: `Sysmon64: Running` + świeże zdarzeni
 > **Sysmon (Windows) ↔ auditd (Linux):** oba wpinają się w jądro i dają szczegółową telemetrię
 > (procesy z linią poleceń, dostęp do plików). Zrobiliśmy obie strony: `auditd` w etapie C,
 > Sysmon tutaj. Na Linuksie whodata (FIM) korzysta z tego samego podsystemu audytu.
+
+### Etap G — tuning: metodyka pomiar → zmiana → pomiar
+
+Tuning to nie „wyłącz regułę", tylko **dyscyplina**: zmierz szum, zmień celnie (obniż wagę, nie
+usuwaj), zmierz ponownie — aż liczby potwierdzą skutek i bez utraty wykrywania.
+
+**Pomiar szumu** (baseline) — które reguły lecą najczęściej:
+```bash
+sudo tail -n 20000 /var/ossec/logs/alerts/alerts.json \
+  | jq -r '"\(.rule.id)\tL\(.rule.level)\t\(.rule.description)"' \
+  | sort | uniq -c | sort -rn | head -20
+```
+Po włączeniu telemetrii Windows (etap B) czołówkę zajęła świeża telemetria — nr 1:
+**60137 „Windows User Logoff"** (2223×, L3) — czysty szum operacyjny, zero wartości detekcyjnej.
+
+**Worked example — wyciszenie 60137 w trzech iteracjach** (każda błędna próba złapana pomiarem):
+
+| Próba | Zmiana | Pomiar po | Wniosek |
+|---|---|---|---|
+| baseline | — | 60137 = 2223 (L3) | najgłośniejsza |
+| 1 | reguła-dziecko, goły `<if_sid>60137</if_sid>` | dalej L3 (226) | **nie złapała** — brak warunku dopasowania |
+| 2 | `overwrite="yes"` na 60137 | dalej L3 (52) | **zignorowane** — `overwrite` zależy od kolejności ładowania reguł |
+| 3 | dziecko **100730 + `<field>`** (L2) | 0 nowych (ost. 12:04:27) | ✅ **działa** |
+
+Reguła, która zadziałała (`local_rules.xml`, grupa tuning):
+```xml
+  <rule id="100730" level="2">
+    <if_sid>60137</if_sid>
+    <field name="win.system.eventID">^538$|^551$|^4634$|^4647$</field>
+    <description>Windows User Logoff - wyciszone (szum operacyjny)</description>
+    <options>no_full_log</options>
+  </rule>
+```
+Zastosowanie: `sudo /var/ossec/bin/wazuh-analysisd -t && sudo systemctl restart wazuh-manager`.
+
+**Jak to działa:** reguła-dziecko (`if_sid` wskazuje 60137) z warunkiem `field` przejmuje
+zdarzenie i nadaje mu **L2**. Wazuh loguje do alertów tylko **poziom ≥ 3**, więc logoff znika
+z `alerts.json`/dashboardu/powiadomień — ale reguła dalej istnieje (można podnieść z powrotem).
+Logon **60106 pozostaje** (155×) → wycięliśmy tylko szum, nie detekcję.
+
+> **Lekcje G:**
+> 1. **„Wpisałem `level=2`" ≠ „level jest 2"** — tylko pomiar po zmianie mówi, czy weszła
+>    (dwie pierwsze próby „wyglądały" dobrze, a nie działały).
+> 2. **Goły `<if_sid>` bez warunku** potrafi nie chwytać — dodaj `<field>`/`<match>`.
+> 3. **`overwrite="yes"`** działa tylko, gdy reguły lokalne ładują się *po* wbudowanych; wzorzec
+>    dziecka jest pewniejszy do obniżania wagi.
+> 4. **Obniż poziom, nie usuwaj reguły** — zachowujesz możliwość powrotu i ścieżkę audytu.
+
+**Wcześniejsze tuningi tą samą metodą** (udokumentowane wyżej): `sdbinst` (100720 — dziecko
+92058 z `field`, L2) i churn `runc` w `/tmp` (wykluczenie w FIM). Każdy: zmierz → zmień → zmierz.
 
 ---
 

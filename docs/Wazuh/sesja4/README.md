@@ -46,7 +46,7 @@ Kolejność (najpierw rdzeń na Linuksie — artex gotowy, ~2–3 h; Windows oso
 - [x] D — FIM realtime z diff + whodata, wykluczenia *(rejestr Windows — w bloku B)*
 - [x] E — SCA: własna polityka YAML + hardening (50% → 83% → 100%)
 - [x] F — IT Hygiene: kwarantanna po nazwie (100110) + skan YARA po treści (108001)
-- [ ] G — tuning: pomiar → zmiana → pomiar → tabela
+- [x] G — tuning: metodyka pomiar → zmiana → pomiar (60137 Logoff w 3 iteracjach + sdbinst/runc)
 
-Zrobione udokumentowane w dzienniku: [../Wazuh.md](../Wazuh.md) (sekcja *Sesja 4* —
-etapy P/A/C/D + tuning sdbinst i runc).
+Sesja 4 **ukończona** — wszystkie etapy (P/A/B/C/D/E/F/G) udokumentowane w dzienniku
+[../Wazuh.md](../Wazuh.md) (sekcja *Sesja 4*). Screeny w [../screeny/sesja4/](../screeny/sesja4/).
