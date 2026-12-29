@@ -26,7 +26,7 @@ Active Response liźnięte wcześniej.
 |---|---|---|
 | manager | **wazuh-srv** (192.168.180.142) | Wazuh 4.14.11 — pasuje wprost |
 | lab-ubuntu | **artex** (agent 004, Ubuntu 26.04 VM) | realna VM → auditd/whodata działają |
-| lab-win11 | **lab-win** / **DC01** | do ustalenia (wersja Windows, Sysmon) |
+| lab-win11 | **lab-win** (Win11, w domenie) + **DC01** (serwer) | telemetria wdrożona przez AD/GPO |
 | — | lab-linux (k3s, 001) | pomijamy — kontener, auditd nie wystartuje |
 
 ## Rozwiązanie (na czym będziemy pracować)
@@ -41,7 +41,7 @@ Kolejność (najpierw rdzeń na Linuksie — artex gotowy, ~2–3 h; Windows oso
 
 - [x] P — paczka na hostach + funkcje pomocnicze + sprawdzenie agentów
 - [x] A — 4 grupy (linux/windows + linux-ext/windows-ext), agent.conf, reguły, dekoder YARA, lista CDB, Active Response
-- [ ] B — Windows: Sysmon, PowerShell 4104, polityka audytu, testy *(po Linuksie)*
+- [x] B — Windows: Sysmon + PowerShell 4104 + audyt + FIM, wdrożone przez **AD/GPO** (JOWISZ + DC01)
 - [x] C — Linux: auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
 - [x] D — FIM realtime z diff + whodata, wykluczenia *(rejestr Windows — w bloku B)*
 - [x] E — SCA: własna polityka YAML + hardening (50% → 83% → 100%)

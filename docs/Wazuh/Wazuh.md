@@ -1025,7 +1025,7 @@ Postęp i wyniki uzupełniamy poniżej w trakcie pracy (jak Sesje 1–3).
 
 - [x] P — paczka `materialy.zip` na managerze (`/root/materialy-4/`) i artexie (`~/materialy-4/`) + funkcje pomocnicze
 - [x] A — 4 grupy (`linux`/`linux-ext`, `windows`/`windows-ext`), `agent.conf`, reguły, dekoder YARA, lista CDB, Active Response
-- [ ] B — Windows: Sysmon, PowerShell 4104, polityka audytu *(po Linuksie)*
+- [x] B — Windows: Sysmon + PowerShell 4104 + audyt + FIM, wdrożone przez **AD/GPO** (JOWISZ + DC01)
 - [x] C — Linux (artex): auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
 - [x] D — FIM realtime z diff + whodata (test na `/etc/sudoers.d`), wykluczenia
 - [x] E — SCA: własna polityka `lab_linux_baseline.yml` + hardening (50% → 83% → **100%**)
@@ -1287,6 +1287,83 @@ Lab_Reverse_Shell /tmp/notatka.sh` → dekoder → alert **108001** (L12). Widoc
 > ścieżka albo `sudo bash -c 'cat .../*.json'` (gwiazdka rozwijana jako root).
 
 Sprzątanie testów: `sudo rm -f /tmp/notatka.sh`; plik w kwarantannie zostaje (dowód).
+
+### Etap B — Windows: telemetria wdrożona przez AD / Group Policy
+
+Windowsowy odpowiednik etapów C/D (tam `auditd` na Linuksie — tu **Sysmon** na Windows).
+**Adaptacja labu:** materiały zakładały konfigurację per maszyna; my wdrożyliśmy telemetrię
+**centralnie przez GPO** z kontrolera domeny, bo `lab-win11` jest przyłączony do domeny.
+
+> *Nazwy zgeneralizowane na potrzeby publicznego repo:* domena `lab.example.local`
+> (`DC=lab,DC=example,DC=local`), komputer Windows 11 = `lab-win11` (nazwa AD inna niż etykieta
+> agenta Wazuh), kontroler = `DC01`, identyfikator GPO = `{GPO-GUID}`.
+
+**Architektura grup** (profile już były w paczce, przypisaliśmy agentów):
+- grupa **`windows`** (bazowy): kanał Microsoft Defender,
+- grupa **`windows-ext`** (rozszerzony): Sysmon, PowerShell 4103/4104, TaskScheduler, FIM
+  (`C:\Lab\Dane` whodata) + rejestr (klucze Run/RunOnce, `HKLM\Software\Lab`).
+
+**B1 — przypisanie agentów** (na managerze): oba Windowsy (`lab-win` 002, `DC01` 003) do grup
+`windows` i `windows-ext`:
+```bash
+/var/ossec/bin/agent_groups -a -i 002 -g windows-ext -q
+/var/ossec/bin/agent_groups -a -i 003 -g windows -q
+/var/ossec/bin/agent_groups -a -i 003 -g windows-ext -q
+```
+
+**B2 — GPO „Lab - Telemetria Windows"** (na `DC01`), podpięte do korzenia domeny (bo `lab-win11`
+siedzi w `CN=Computers`, a do kontenera nie da się linkować GPO; link w korzeniu obejmuje
+oba komputery):
+```powershell
+New-GPO -Name 'Lab - Telemetria Windows'
+New-GPLink -Name 'Lab - Telemetria Windows' -Target 'DC=lab,DC=example,DC=local'
+```
+*Ustawienia natywne (rejestr polityki, `Set-GPRegistryValue`):*
+```powershell
+# Script Block Logging (4104), Module Logging (4103), linia polecen w 4688
+Set-GPRegistryValue -Name 'Lab - Telemetria Windows' -Key 'HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging' -ValueName EnableScriptBlockLogging -Type DWord -Value 1
+Set-GPRegistryValue -Name 'Lab - Telemetria Windows' -Key 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit' -ValueName ProcessCreationIncludeCmdLine_Enabled -Type DWord -Value 1
+```
+*Sysmon + polityka audytu + obiekty FIM — przez **skrypt startowy** `install-telemetria.ps1`
+w SYSVOL* (GPO nie instaluje programów, więc Sysmon idzie skryptem startowym uruchamianym
+jako SYSTEM przy starcie): instaluje Sysmona (config SwiftOnSecurity), ustawia podkategorie
+audytu przez `auditpol` (GUID-y — działają na polskim Windows: Process Creation 4688, User
+Account Mgmt 4720, Logon 4624/4625, Security System Extension 4697, …), tworzy `C:\Lab\Dane`
+i klucz `HKLM\Software\Lab`, restartuje agenta.
+
+Zastosowanie: `gpupdate /force` + **restart** maszyny (skrypty startowe odpalają się przy
+starcie). Po restarcie na JOWISZ i DC01: `Sysmon64: Running` + świeże zdarzenia + audyt
+„Tworzenie procesu: Success".
+
+![Ćw.B — GPO podpięte do domeny](./screeny/sesja4/cwB-gpo-podpiete-do-domeny.png)
+![Ćw.B — 4104 przez GPO na JOWISZ](./screeny/sesja4/cwB-4104-przez-gpo-jowisz.png)
+![Ćw.B — skrypt startowy w GPO](./screeny/sesja4/cwB-skrypt-startowy-w-gpo.png)
+![Ćw.B — Sysmon Running na JOWISZ](./screeny/sesja4/cwB-sysmon-running-jowisz.png)
+![Ćw.B — Sysmon na DC01 po restarcie](./screeny/sesja4/cwB-sysmon-dc01-po-restarcie.png)
+
+**B3 — testy → alerty w Wazuhu** (na JOWISZ wygenerowane, potwierdzone w `alerts.json`):
+
+| Test | Technika | Alert Wazuh |
+|---|---|---|
+| `powershell -e <base64>` | zakodowane polecenie (fileless) | **92057** base64 encoded command |
+| `net user lab-test /add` | konto lokalne (persystencja) | **60109** user account created (+ 92039 net.exe) |
+| wpis w `HKLM\...\Run` | autostart (persystencja) | **594 / 750** registry checksum changed |
+| plik EICAR | test antywirusa | **62124** Defender performed an action |
+| kopia `.exe` do Temp | drop malware | **92213** executable in malware folder |
+
+> **Pułapki etapu B:**
+> 1. **Etykieta agenta ≠ nazwa AD** — agent „lab-win" to w AD komputer `JOWISZ` (nazwę ustawia
+>    `WAZUH_AGENT_NAME`). GPO działa na nazwę AD.
+> 2. **Nie da się linkować GPO do `CN=Computers`** (to kontener, nie OU) — linkujemy do korzenia
+>    domeny albo do OU.
+> 3. **Plik skryptu musi leżeć w folderze GPO** (`...\Machine\Scripts\Startup\`) — dodanie samego
+>    *wpisu* na listę nie tworzy pliku (`-File ... does not exist`).
+> 4. **`gpupdate /force` ≠ restart** — skrypty startowe uruchamiają się tylko przy **starcie**
+>    systemu; `gpupdate` jedynie pobiera GPO.
+
+> **Sysmon (Windows) ↔ auditd (Linux):** oba wpinają się w jądro i dają szczegółową telemetrię
+> (procesy z linią poleceń, dostęp do plików). Zrobiliśmy obie strony: `auditd` w etapie C,
+> Sysmon tutaj. Na Linuksie whodata (FIM) korzysta z tego samego podsystemu audytu.
 
 ---
 
