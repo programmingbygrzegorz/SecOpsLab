@@ -45,7 +45,7 @@ Kolejność (najpierw rdzeń na Linuksie — artex gotowy, ~2–3 h; Windows oso
 - [x] C — Linux: auditd + reguły, skrypty AR (kwarantanna, YARA), test sudo/SSH
 - [x] D — FIM realtime z diff + whodata, wykluczenia *(rejestr Windows — w bloku B)*
 - [x] E — SCA: własna polityka YAML + hardening (50% → 83% → 100%)
-- [ ] F — narzędzie z listy CDB: wykrycie → kwarantanna → IT Hygiene → usunięcie
+- [x] F — IT Hygiene: kwarantanna po nazwie (100110) + skan YARA po treści (108001)
 - [ ] G — tuning: pomiar → zmiana → pomiar → tabela
 
 Zrobione udokumentowane w dzienniku: [../Wazuh.md](../Wazuh.md) (sekcja *Sesja 4* —
